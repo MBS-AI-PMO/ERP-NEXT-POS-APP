@@ -390,4 +390,30 @@ public sealed class CloseShiftTests : IDisposable
         Assert.NotNull(f.Session.Cashier);
         Assert.Same(sale, f.Navigator.Current);
     }
+
+    [Fact]
+    public async Task The_close_prints_the_end_of_shift_details_and_stores_who_closed()
+    {
+        var sale = NewSale();
+        sale.Scan("111");
+        sale.Hold();
+        f.Dialogs.OnHeldBills = held => held.Bills[0].Id;
+        sale.Recall();
+        f.Dialogs.Pins.Enqueue("9999");
+        await sale.VoidBillAsync();
+        var vm = Counted("323.45");
+        f.Dialogs.Pins.Enqueue("9999");
+
+        await vm.CloseAsync();
+
+        var details = Assert.Single(f.Output.ShiftDetails);
+        Assert.NotNull(details);
+        Assert.Equal((2, M("207.70")), (details!.Sales, details.SalesAmount));
+        Assert.Equal(("TILL2-20261007090000-000001", "TILL2-20261007091000-000002"), (details.FirstBill, details.LastBill));
+        Assert.Equal((1, 1, 1), (details.Activity.Holds, details.Activity.Recalls, details.Activity.BillVoids));
+        var simran = Assert.Single(details.Cashiers);
+        Assert.Equal((2, M("207.70")), (simran.Bills, simran.Amount));
+        var closing = f.Ctx.Shifts.Get(ShiftId)!.Value.Closing!;
+        Assert.Equal(("simran", "Simran", "p.simran@quickgroc.com"), (closing.ClosedBy, closing.ClosedByName, closing.ClosedByUser));
+    }
 }

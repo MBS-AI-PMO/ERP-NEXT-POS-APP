@@ -175,4 +175,80 @@ public class ShiftReportRendererTests
         AssertFits(lines, paper);
         Assert.Contains("Express", string.Join(" ", lines.Select(l => l.Text)));
     }
+
+    private static readonly ShiftReportDetails Details = new("TILL1-20261007080500-000001", "TILL1-20261007160000-000042", 42, 1,
+        M("1250.40"), M("15.90"), M("1234.50"), M("-10.00"), M("0.25"), M("1224.75"), M("58.79"), M("1175.71"),
+        [new NamedAmount("Cash Counter 2", M("650.25")), new NamedAmount("Credit Card", M("574.50"))],
+        [new NamedAmount("BUTCHERY", M("918.95")), new NamedAmount("CHEESE & PICKLES CONSIGNMENT DEPARTMENT", M("305.55"))],
+        [new CashierSales("Simran", 30, M("900.00"), [new NamedAmount("Cash Counter 2", M("500.00")), new NamedAmount("Credit Card", M("400.00"))]),
+         new CashierSales("Sajjad Ali", 13, M("324.75"), [new NamedAmount("Cash Counter 2", M("150.25")), new NamedAmount("Credit Card", M("174.50"))])],
+        new ShiftActivity(20, 19, 1, 26, M("169.27"), 2, M("15.74"), 3, 0));
+
+    private static ShiftClosing ClosedBy(ShiftClosing c) => c with { ClosedBy = "sajjad", ClosedByName = "Sajjad Ali" };
+
+    [Theory]
+    [InlineData(PaperWidth.Mm80)]
+    [InlineData(PaperWidth.Mm58)]
+    public void The_end_of_shift_report_has_every_section_and_fits_the_paper(PaperWidth paper)
+    {
+        var opening = Opening with { CashierName = "Simran", CounterName = "Counter 2" };
+        var lines = ShiftReportRenderer.Layout(opening, ClosedBy(Closing()), Header, "Sajjad Ali", "Supervisor", paper, null, null, Details);
+        var text = lines.Select(l => l.Text).ToList();
+
+        AssertFits(lines, paper);
+        Assert.Contains(new PrintLine("END OF SHIFT (Z)", LineStyle.Title), lines);
+        foreach (var heading in new[] { "SHIFT DETAILS", "SALES DETAILS", "PAYMENT DETAILS", "DEPARTMENT-WISE SALES", "CASHIER-WISE SALES",
+                     "PAYMENTS BY CASHIER", "CASH DRAWER", "HOLDS AND VOIDS" })
+            Assert.Contains(new PrintLine(heading, LineStyle.Bold), lines);
+        var joined = string.Join("\n", text);
+        Assert.Contains("Opened by   : Simran", joined);
+        Assert.Contains("Closed by   : Sajjad Ali", joined);
+        Assert.Contains("TILL1-20261007080500-000001", joined);
+        Assert.Contains("CHEESE & PICKLES CONSIGNMENT", joined);        // a long name is wrapped, not cut
+        Assert.Contains("SAJJAD ALI", joined);
+        Assert.Contains("Closed with supervisor:", joined);
+        Assert.Equal("Signature: ____________________", text[^1]);
+    }
+
+    [Fact]
+    public void The_80mm_end_of_shift_sales_and_payment_lines()
+    {
+        var text = ShiftReportRenderer.Layout(Opening, ClosedBy(Closing()), Header, "Sajjad Ali", null, PaperWidth.Mm80, null, null, Details)
+            .Select(l => l.Text).ToList();
+
+        var sales = text.IndexOf("SALES DETAILS");
+        Assert.Equal(
+        [
+            "Gross sales                              1250.40",
+            "Line discount                             -15.90",
+            "Invoice discount                            0.00",
+            "Sales (42 bills)                         1234.50",
+            "Returns (1)                               -10.00",
+            "Rounding                                    0.25",
+            "                                    ------------",
+            "NET SALES                                1224.75",
+            "VAT included                               58.79",
+            "Net excl. VAT                            1175.71",
+            "Average bill                               29.39",
+        ], text.Skip(sales + 1).Take(11));
+        var payments = text.IndexOf("PAYMENT DETAILS");
+        Assert.Equal(
+        [
+            "Cash Counter 2                            650.25",
+            "Credit Card                               574.50",
+            "                                    ------------",
+            "Total                                    1224.75",
+        ], text.Skip(payments + 1).Take(4));
+        Assert.Contains("Simran (30)                               900.00", text);
+        Assert.Contains("  Credit Card                             174.50", text);
+        Assert.Contains("Item void amount                         -169.27", text);
+        Assert.Contains("Bills held                                    20", text);
+    }
+
+    [Fact]
+    public void Without_details_the_short_report_prints_as_before()
+    {
+        var lines = ShiftReportRenderer.Layout(Opening, Closing(), Header, "Test Cashier", null, PaperWidth.Mm80, null, null, null);
+        Assert.Equal(new PrintLine("SHIFT REPORT (Z)", LineStyle.Title), lines[1]);
+    }
 }

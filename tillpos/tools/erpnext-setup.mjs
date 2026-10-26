@@ -27,6 +27,13 @@ const customFields = [
   { dt: 'POS Invoice', fieldname: 'custom_till', label: 'Till', fieldtype: 'Data', read_only: 1, insert_after: 'posa_client_request_id', description: 'TillPOS till number, e.g. TILL1' },
   { dt: 'POS Opening Shift', fieldname: 'custom_offline_id', label: 'Offline ID', fieldtype: 'Data', read_only: 1, unique: 1, insert_after: 'pos_profile', description: 'TillPOS shift id' },
   { dt: 'POS Closing Shift', fieldname: 'custom_offline_id', label: 'Offline ID', fieldtype: 'Data', read_only: 1, unique: 1, insert_after: 'pos_profile', description: 'TillPOS shift id' },
+  // 1.2.0: the cashiers (the user field stays the till's ERPNext user, which POS Awesome uses for its own checks).
+  { dt: 'POS Opening Shift', fieldname: 'custom_opened_by', label: 'Opened By', fieldtype: 'Data', read_only: 1, in_list_view: 1, in_standard_filter: 1, insert_after: 'user', description: 'TillPOS cashier who opened the shift' },
+  { dt: 'POS Opening Shift', fieldname: 'custom_opened_by_user', label: 'Opened By (User)', fieldtype: 'Data', read_only: 1, insert_after: 'custom_opened_by' },
+  { dt: 'POS Closing Shift', fieldname: 'custom_opened_by', label: 'Opened By', fieldtype: 'Data', read_only: 1, in_list_view: 1, in_standard_filter: 1, insert_after: 'user', description: 'TillPOS cashier who opened the shift' },
+  { dt: 'POS Closing Shift', fieldname: 'custom_closed_by', label: 'Closed By', fieldtype: 'Data', read_only: 1, in_list_view: 1, in_standard_filter: 1, insert_after: 'custom_opened_by', description: 'TillPOS cashier who closed the shift' },
+  { dt: 'POS Closing Shift', fieldname: 'custom_closed_by_user', label: 'Closed By (User)', fieldtype: 'Data', read_only: 1, insert_after: 'custom_closed_by' },
+  { dt: 'POS Closing Shift', fieldname: 'custom_cashier_sales', label: 'Sales by Cashier', fieldtype: 'Small Text', read_only: 1, insert_after: 'custom_closed_by_user', description: 'Bills and total per cashier in the shift' },
 ];
 
 for (const f of customFields) {

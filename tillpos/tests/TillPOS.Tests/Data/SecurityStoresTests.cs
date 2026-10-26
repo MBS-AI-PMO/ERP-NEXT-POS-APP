@@ -37,4 +37,16 @@ public sealed class SecurityStoresTests : IDisposable
         store.MarkUploaded("1", "TPA-0001");
         Assert.Equal("2", Assert.Single(store.Unsynced()).Id);
     }
+
+    [Fact]
+    public void Approvals_are_read_back_per_shift()
+    {
+        var store = new ApprovalStore(temp.Db);
+        var at = new DateTimeOffset(2026, 10, 6, 16, 0, 0, TimeSpan.FromHours(4));
+        store.Add(new ApprovalRecord("1", ApprovalAction.LineVoid, "simran", "sup", "S1", null, "MILK", 6.79m, null, at));
+        store.Add(new ApprovalRecord("2", ApprovalAction.BillVoid, "simran", "sup", "S2", null, null, 10m, null, at));
+        store.Add(new ApprovalRecord("3", ApprovalAction.NoSaleDrawerOpen, "simran", "sup", "S1", null, null, 0m, null, at.AddMinutes(1)));
+
+        Assert.Equal(["1", "3"], store.ByShift("S1").Select(a => a.Id));
+    }
 }

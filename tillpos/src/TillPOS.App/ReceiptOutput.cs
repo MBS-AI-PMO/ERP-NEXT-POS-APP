@@ -26,18 +26,18 @@ public sealed class ReceiptOutput(TillSettings settings, CatalogStore store) : I
 
     /// <summary>The shift (Z) report; with no printer it is written to "SHIFT-{shift id}.txt" in the receipts folder.</summary>
     public void PrintShiftReport(ShiftOpening opening, ShiftClosing closing, string cashierName, string? approvedBy,
-        decimal? firstCountDifference, DeliverySummary? deliveries = null)
+        decimal? firstCountDifference, DeliverySummary? deliveries = null, ShiftReportDetails? details = null)
     {
         var header = Header();
         if (string.IsNullOrWhiteSpace(settings.PrinterName))
         {
             File.WriteAllLines(Path.Combine(ReceiptsFolder(), $"SHIFT-{opening.ClientId}.txt"),
                 ShiftReportRenderer.TextLines(opening, closing, header, cashierName, approvedBy, settings.PaperWidth,
-                    firstCountDifference, deliveries));
+                    firstCountDifference, deliveries, details));
             return;
         }
         RawPrinter.Send(settings.PrinterName,
-            ShiftReportRenderer.EscPosBytes(opening, closing, header, cashierName, approvedBy, settings.PaperWidth, firstCountDifference, deliveries));
+            ShiftReportRenderer.EscPosBytes(opening, closing, header, cashierName, approvedBy, settings.PaperWidth, firstCountDifference, deliveries, details));
     }
 
     /// <summary>The delivery slip; with no printer it is written to "DELIVERY-{id}.txt" ("-COPY" for a reprint).</summary>

@@ -53,6 +53,25 @@ public sealed class ShiftStore(TillDb db)
         Changed?.Invoke();
     }
 
+    /// <summary>Logs a hold or recall for the shift report.</summary>
+    public void LogEvent(ShiftEvent e)
+    {
+        using var c = db.Open();
+        c.Exec(null, "INSERT INTO shift_event (shift_client_id, kind, cashier, at) VALUES (@s, @k, @c, @at)",
+            ("@s", e.ShiftClientId), ("@k", e.Kind.ToString()), ("@c", e.Cashier),
+            ("@at", e.At.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>The holds and recalls of a shift, oldest first.</summary>
+    public IReadOnlyList<ShiftEvent> Events(string shiftClientId)
+    {
+        using var c = db.Open();
+        return c.Query("SELECT shift_client_id, kind, cashier, at FROM shift_event WHERE shift_client_id = @s ORDER BY id",
+            r => new ShiftEvent(r.GetString(0), Enum.Parse<ShiftEventKind>(r.GetString(1)), r.GetString(2),
+                DateTimeOffset.Parse(r.GetString(3), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)),
+            ("@s", shiftClientId));
+    }
+
     public (ShiftOpening Opening, ShiftClosing? Closing)? Get(string clientId)
     {
         using var c = db.Open();

@@ -44,6 +44,14 @@ public sealed class ApprovalStore(TillDb db)
             r => JsonSerializer.Deserialize<ApprovalRecord>(r.GetString(0), Json)!);
     }
 
+    /// <summary>The approvals given in a shift, oldest first (for the shift report).</summary>
+    public IReadOnlyList<ApprovalRecord> ByShift(string shiftClientId)
+    {
+        using var c = db.Open();
+        return c.Query("SELECT json FROM approval_log WHERE json_extract(json, '$.ShiftClientId') = @s ORDER BY at, id",
+            r => JsonSerializer.Deserialize<ApprovalRecord>(r.GetString(0), Json)!, ("@s", shiftClientId));
+    }
+
     /// <summary>Approvals still to upload (pending or failed), oldest first.</summary>
     public IReadOnlyList<ApprovalOutboxEntry> Outbox()
     {

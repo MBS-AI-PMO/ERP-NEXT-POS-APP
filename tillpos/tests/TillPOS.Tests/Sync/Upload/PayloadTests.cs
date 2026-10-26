@@ -311,7 +311,7 @@ public partial class PayloadTests
         const string golden = """
             {"doctype":"POS Opening Shift","period_start_date":"2026-10-06 08:00:00","posting_date":"2026-10-06","company":"Al Ain Market",
             "pos_profile":"Al Ain Counter 1","user":"till2@shop.local","balance_details":[{"mode_of_payment":"Cash Counter 1","amount":200}],
-            "custom_offline_id":"TILL2-SHIFT-20261006080000","docstatus":0}
+            "custom_offline_id":"TILL2-SHIFT-20261006080000","custom_opened_by":"cashier1","custom_opened_by_user":null,"docstatus":0}
             """;
         Assert.Equal(golden.ReplaceLineEndings("").Replace("\n", ""), ErpFormat.Json(doc));
     }
@@ -409,7 +409,8 @@ public partial class PayloadTests
             "opening_amount":200,"expected_amount":203.500,"closing_amount":203.500,"difference":0},
             {"mode_of_payment":"Credit Card","currency":"AED","opening_amount_in_currency":0,"expected_amount_in_currency":20,
             "closing_amount_in_currency":20,"difference_in_currency":0,"opening_amount":0,"expected_amount":20,"closing_amount":20,"difference":0}],
-            "custom_offline_id":"TILL2-SHIFT-20261006080000","docstatus":0}
+            "custom_offline_id":"TILL2-SHIFT-20261006080000","custom_opened_by":"cashier1","custom_closed_by":null,"custom_closed_by_user":null,
+            "custom_cashier_sales":"cashier1: 2 bills, 23.59","docstatus":0}
             """;
         Assert.Equal(golden.ReplaceLineEndings("").Replace("\n", ""), ErpFormat.Json(doc));
     }
@@ -488,4 +489,25 @@ public partial class PayloadTests
 
     [GeneratedRegex("^[a-z][a-z0-9_]*$")]
     private static partial Regex SnakeCase();
+
+    [Fact]
+    public void The_shifts_name_the_cashiers_who_opened_and_closed_them_and_the_sales_per_cashier()
+    {
+        var opening = Opening with { CashierName = "Simran", CashierUser = "p.simran@quickgroc.com" };
+        var open = OpeningShiftPayload.Build(opening, "Al Ain Counter 1", "Al Ain Market", "till2@shop.local");
+        Assert.Equal(("Simran", "p.simran@quickgroc.com", "till2@shop.local"), (open["custom_opened_by"], open["custom_opened_by_user"], open["user"]));
+
+        var a = Sale("TILL2-1", [Line(1, "A", "A", 1m, 5m, 5m, 5m)], 5m, false, 0m, [new ReceiptPayment("Cash Counter 1", 5m)], 0m)
+            with { CashierName = "Simran" };
+        var b = a with { ClientId = "TILL2-2", GrandTotal = M("12.50"), CashierName = "Sajjad Ali" };
+        var c = a with { ClientId = "TILL2-3", GrandTotal = M("8.00"), CashierName = null, Cashier = "simran-id" };
+        var closing = new ShiftClosing(Opening.ClientId, Opening.OpenedAt.AddHours(8), [], 3, 0, M("25.50"), 0m, 0m)
+            { ClosedBy = "sajjad", ClosedByName = "Sajjad Ali", ClosedByUser = "s.ali@quickgroc.com" };
+        var close = ClosingShiftPayload.Build(opening, closing, "POS-OPE-1", [("ACC-1", a), ("ACC-2", b)], "Al Ain Counter 1",
+            "Al Ain Market", "till2@shop.local", "Walk-in Customer", shiftReceipts: [a, b, c]);
+
+        Assert.Equal("till2@shop.local", close["user"]);
+        Assert.Equal(("Simran", "Sajjad Ali", "s.ali@quickgroc.com"), (close["custom_opened_by"], close["custom_closed_by"], close["custom_closed_by_user"]));
+        Assert.Equal("Sajjad Ali: 1 bills, 12.50\nsimran-id: 1 bills, 8.00\nSimran: 1 bills, 5.00", close["custom_cashier_sales"]);
+    }
 }

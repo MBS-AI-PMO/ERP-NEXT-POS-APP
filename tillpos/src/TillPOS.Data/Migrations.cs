@@ -135,5 +135,11 @@ internal static class Migrations
         CREATE TABLE delivery (client_id TEXT PRIMARY KEY, status TEXT NOT NULL, created_at TEXT NOT NULL, json TEXT NOT NULL);
         CREATE INDEX ix_delivery_status ON delivery(status, created_at);
         """,
+        // 1.2.0: holds and recalls counted on the shift report.
+        """
+        CREATE TABLE shift_event (id INTEGER PRIMARY KEY AUTOINCREMENT, shift_client_id TEXT NOT NULL, kind TEXT NOT NULL,
+            cashier TEXT NOT NULL, at TEXT NOT NULL);
+        CREATE INDEX ix_shift_event_shift ON shift_event(shift_client_id);
+        """,
     ];
 }

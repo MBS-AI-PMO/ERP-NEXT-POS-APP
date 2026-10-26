@@ -143,8 +143,22 @@ public static class OpeningShiftPayload
             .Select(p => new Dictionary<string, object?> { ["mode_of_payment"] = p.ModeOfPayment, ["amount"] = p.Amount })
             .ToList(),
         ["custom_offline_id"] = opening.ClientId,
+        ["custom_opened_by"] = opening.CashierName ?? opening.Cashier,
+        ["custom_opened_by_user"] = opening.CashierUser,
         ["docstatus"] = 0,
     };
+}
+
+/// <summary>The cashiers of a shift, one line each ("Sajjad Ali: 270 bills, 4236.86"), biggest first; for the closing's
+/// custom_cashier_sales (the user field stays the till's ERPNext user).</summary>
+public static class CashierSalesText
+{
+    public static string For(IEnumerable<Receipt> receipts) => string.Join("\n", receipts
+        .GroupBy(r => string.IsNullOrWhiteSpace(r.CashierName) ? r.Cashier : r.CashierName!)
+        .Select(g => (Name: g.Key, Bills: g.Count(), Amount: g.Sum(r => r.GrandTotal)))
+        .OrderByDescending(c => c.Amount).ThenBy(c => c.Name, StringComparer.Ordinal)
+        .Select(c => $"{c.Name}: {c.Bills.ToString(CultureInfo.InvariantCulture)} bills, " +
+            decimal.Round(c.Amount, 2, MidpointRounding.AwayFromZero).ToString("0.00", CultureInfo.InvariantCulture)));
 }
 
 /// <summary>The POS Awesome POS Closing Shift of a closed till shift: every uploaded invoice of the shift, the totals, no
@@ -227,6 +241,10 @@ public static class ClosingShiftPayload
             })
             .ToList(),
         ["custom_offline_id"] = closing.ShiftClientId,
+        ["custom_opened_by"] = opening.CashierName ?? opening.Cashier,
+        ["custom_closed_by"] = closing.ClosedByName ?? closing.ClosedBy,
+        ["custom_closed_by_user"] = closing.ClosedByUser,
+        ["custom_cashier_sales"] = CashierSalesText.For(shiftReceipts ?? invoices.Select(i => i.Receipt).ToList()),
         ["docstatus"] = 0,
     };
 

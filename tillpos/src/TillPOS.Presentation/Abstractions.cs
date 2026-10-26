@@ -65,9 +65,10 @@ public interface IReceiptOutput
 
     /// <summary>Prints the shift (Z) report; throws if the printer fails (the shift is already closed). Never opens the drawer.
     /// <paramref name="approvedBy"/> is the supervisor who approved the close; <paramref name="firstCountDifference"/> is a
-    /// first count's cash difference to print (null: none; the blind close has no recount).</summary>
+    /// first count's cash difference to print (null: none; the blind close has no recount); <paramref name="details"/> adds the
+    /// end-of-shift sections (sales, payments, departments, cashiers, holds and voids); null prints the short report.</summary>
     void PrintShiftReport(ShiftOpening opening, ShiftClosing closing, string cashierName, string? approvedBy, decimal? firstCountDifference,
-        DeliverySummary? deliveries = null);
+        DeliverySummary? deliveries = null, ShiftReportDetails? details = null);
 
     /// <summary>Prints a delivery's NOT PAID slip (<paramref name="copy"/>: a reprint); never opens the drawer; throws if the printer fails.</summary>
     void PrintDelivery(Delivery delivery, bool copy);

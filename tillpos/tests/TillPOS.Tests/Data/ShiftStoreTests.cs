@@ -85,4 +85,22 @@ public sealed class ShiftStoreTests : IDisposable
         Assert.False(store.UpdateOpening(opening with { Counter = "X" }));
         Assert.Equal("Al Ain Counter 2", store.Get("A")!.Value.Opening.Counter);
     }
+
+    [Fact]
+    public void Holds_and_recalls_are_kept_per_shift_and_the_cashier_names_survive_a_close()
+    {
+        var opening = new ShiftOpening("A", "simran", "", At, []) { CashierName = "Simran", CashierUser = "p.simran@x" };
+        store.Open(opening);
+        store.LogEvent(new ShiftEvent("A", ShiftEventKind.Hold, "Simran", At.AddMinutes(1)));
+        store.LogEvent(new ShiftEvent("A", ShiftEventKind.Recall, "Simran", At.AddMinutes(2)));
+        store.LogEvent(new ShiftEvent("B", ShiftEventKind.Hold, "Ali", At.AddMinutes(3)));
+        store.Close(new ShiftClosing("A", At.AddHours(1), [], 0, 0, 0m, 0m, 0m) { ClosedBy = "sajjad", ClosedByName = "Sajjad", ClosedByUser = "s.ali@x" });
+
+        var events = store.Events("A");
+        Assert.Equal([ShiftEventKind.Hold, ShiftEventKind.Recall], events.Select(e => e.Kind));
+        Assert.Equal(At.AddMinutes(1), events[0].At);
+        var (o, c) = store.Get("A")!.Value;
+        Assert.Equal(("Simran", "p.simran@x"), (o.CashierName, o.CashierUser));
+        Assert.Equal(("sajjad", "Sajjad", "s.ali@x"), (c!.ClosedBy, c.ClosedByName, c.ClosedByUser));
+    }
 }

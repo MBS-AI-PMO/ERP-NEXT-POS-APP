@@ -13,9 +13,12 @@ public static class ShiftReportRenderer
     private const string Signature = "Signature: ____________________";
 
     /// <param name="firstCountDifference">The first count's cash difference when a recount changed it; printed when given.</param>
+    /// <param name="details">The end-of-shift sections; null prints the short report.</param>
     public static IReadOnlyList<PrintLine> Layout(ShiftOpening opening, ShiftClosing closing, ReceiptHeader h, string cashierName,
-        string? approvedBy, PaperWidth paper, decimal? firstCountDifference = null, DeliverySummary? deliveries = null)
+        string? approvedBy, PaperWidth paper, decimal? firstCountDifference = null, DeliverySummary? deliveries = null,
+        ShiftReportDetails? details = null)
     {
+        if (details is not null) return Detailed(opening, closing, h, approvedBy, paper, firstCountDifference, deliveries, details);
         var w = (int)paper;
         var lines = new List<PrintLine>();
         void Add(string text, LineStyle style = LineStyle.Normal) => lines.Add(new PrintLine(text, style));
@@ -44,6 +47,15 @@ public static class ShiftReportRenderer
         foreach (var mode in closing.Modes)
             foreach (var text in table.Rows(mode)) Add(text);
         Rule();
+        Footer(lines, w, approvedBy, firstCountDifference, deliveries);
+        return lines;
+    }
+
+    /// <summary>Deliveries, the recount, the supervisor and the signature line (both report forms end with these).</summary>
+    private static void Footer(List<PrintLine> lines, int w, string? approvedBy, decimal? firstCountDifference, DeliverySummary? deliveries)
+    {
+        void Add(string text, LineStyle style = LineStyle.Normal) => lines.Add(new PrintLine(text, style));
+        void Rule() => Add(new string('-', w));
 
         if (deliveries is { PaidCount: > 0 } paid)
             Add(Pair($"Deliveries paid ({paid.PaidCount.ToString(CultureInfo.InvariantCulture)})", Money(paid.PaidTotal), w));
@@ -66,18 +78,110 @@ public static class ShiftReportRenderer
         if (!string.IsNullOrWhiteSpace(approvedBy))
             foreach (var part in Wrap("Closed with supervisor: " + approvedBy, w)) Add(part);
         Add(Fit(Signature, w));
+    }
+
+    /// <summary>The end-of-shift report: shift details, sales details, payment details, department-wise sales, cashier-wise sales
+    /// and payments, the blind-count table (cash drawer), holds and voids, then the usual footer.</summary>
+    private static List<PrintLine> Detailed(ShiftOpening opening, ShiftClosing closing, ReceiptHeader h, string? approvedBy,
+        PaperWidth paper, decimal? firstCountDifference, DeliverySummary? deliveries, ShiftReportDetails d)
+    {
+        var w = (int)paper;
+        var lines = new List<PrintLine>();
+        void Add(string text, LineStyle style = LineStyle.Normal) => lines.Add(new PrintLine(text, style));
+        void Rule() => Add(new string('-', w));
+        void Heading(string text) { Rule(); foreach (var part in Wrap(text, w)) Add(part, LineStyle.Bold); }
+        void Row(string label, string value, LineStyle style = LineStyle.Normal)
+        {
+            if (label.Length + 1 + value.Length <= w) { Add(Pair(label, value, w), style); return; }
+            foreach (var part in Wrap(label, w)) Add(part, style);
+            Add(value.PadLeft(w), style);
+        }
+        void Total(decimal amount) { Add(new string(' ', w - 12) + new string('-', 12)); Row("Total", Money(amount), LineStyle.Bold); }
+        string N(int n) => n.ToString(CultureInfo.InvariantCulture);
+        const int Lw = 12;   // "Shift start "
+
+        foreach (var part in Wrap(h.CompanyName, w)) Add(Center(part, w), LineStyle.Bold);
+        if (!string.IsNullOrWhiteSpace(h.Address)) foreach (var part in Wrap(h.Address, w)) Add(Center(part, w));
+        if (!string.IsNullOrWhiteSpace(h.Phone)) foreach (var part in Wrap("TEL : " + h.Phone, w)) Add(Center(part, w));
+        if (!string.IsNullOrWhiteSpace(h.Trn)) foreach (var part in Wrap("TRN : " + h.Trn, w)) Add(Center(part, w));
+        Add("END OF SHIFT (Z)", LineStyle.Title);
+        var counter = !string.IsNullOrWhiteSpace(opening.CounterName) ? opening.CounterName : opening.Counter;
+        foreach (var part in Wrap(string.IsNullOrWhiteSpace(counter) ? h.TillName : $"{h.TillName} - {counter}", w)) Add(Center(part, w));
+
+        Heading("SHIFT DETAILS");
+        foreach (var text in Field("Shift", opening.ClientId, w, Lw)) Add(text);
+        foreach (var text in Field("Opened by", opening.CashierName ?? opening.Cashier, w, Lw)) Add(text);
+        foreach (var text in Field("Closed by", closing.ClosedByName ?? closing.ClosedBy ?? "", w, Lw)) Add(text);
+        foreach (var text in Field("Shift start", Time(opening.OpenedAt), w, Lw)) Add(text);
+        foreach (var text in Field("Shift end", Time(closing.ClosedAt), w, Lw)) Add(text);
+        if (d.FirstBill is not null) foreach (var text in Field("First bill", d.FirstBill, w, Lw)) Add(text);
+        if (d.LastBill is not null) foreach (var text in Field("Last bill", d.LastBill, w, Lw)) Add(text);
+
+        Heading("SALES DETAILS");
+        Row("Gross sales", Money(d.GrossSales));
+        Row("Line discount", Money(-d.LineDiscount));
+        Row("Invoice discount", Money(0m));
+        Row($"Sales ({N(d.Sales)} bills)", Money(d.SalesAmount));
+        Row($"Returns ({N(d.Returns)})", Money(d.ReturnsAmount));
+        Row("Rounding", Money(d.Rounding));
+        Add(new string(' ', w - 12) + new string('-', 12));
+        Row("NET SALES", Money(d.NetSales), LineStyle.Bold);
+        Row("VAT included", Money(d.Vat));
+        Row("Net excl. VAT", Money(d.NetExclVat));
+        Row("Average bill", Money(d.AverageBill));
+
+        Heading("PAYMENT DETAILS");
+        foreach (var p in d.Payments) Row(p.Name, Money(p.Amount));
+        Total(d.Payments.Sum(p => p.Amount));
+
+        Heading("DEPARTMENT-WISE SALES");
+        foreach (var dep in d.Departments) Row(dep.Name, Money(dep.Amount));
+        Total(d.Departments.Sum(x => x.Amount));
+
+        Heading("CASHIER-WISE SALES");
+        foreach (var c in d.Cashiers) Row($"{c.Cashier} ({N(c.Bills)})", Money(c.Amount));
+        Total(d.Cashiers.Sum(c => c.Amount));
+
+        Heading("PAYMENTS BY CASHIER");
+        foreach (var c in d.Cashiers)
+        {
+            foreach (var part in Wrap(c.Cashier.ToUpperInvariant(), w)) Add(part, LineStyle.Bold);
+            foreach (var p in c.Payments) Row("  " + p.Name, Money(p.Amount));
+        }
+
+        Heading("CASH DRAWER");
+        var table = ModeTable.For(paper);
+        foreach (var text in table.Header()) Add(text, LineStyle.Bold);
+        foreach (var mode in closing.Modes)
+            foreach (var text in table.Rows(mode)) Add(text);
+
+        Heading("HOLDS AND VOIDS");
+        var a = d.Activity;
+        Row("Bills held", N(a.Holds));
+        Row("Bills recalled", N(a.Recalls));
+        Row("Held bills deleted", N(a.HeldBillsDeleted));
+        Row("Item voids", N(a.ItemVoids));
+        Row("Item void amount", Money(-a.ItemVoidAmount));
+        Row("Bill voids", N(a.BillVoids));
+        Row("Bill void amount", Money(-a.BillVoidAmount));
+        Row("No-sale drawer opens", N(a.NoSaleDrawerOpens));
+        Row("Returns without receipt", N(a.ReturnsWithoutReceipt));
+        Rule();
+
+        Footer(lines, w, approvedBy, firstCountDifference, deliveries);
         return lines;
     }
 
     /// <summary>Plain text (the report file when no printer is configured).</summary>
     public static IReadOnlyList<string> TextLines(ShiftOpening opening, ShiftClosing closing, ReceiptHeader h, string cashierName,
-        string? approvedBy, PaperWidth paper, decimal? firstCountDifference = null, DeliverySummary? deliveries = null) =>
-        PlainText(Layout(opening, closing, h, cashierName, approvedBy, paper, firstCountDifference, deliveries), paper);
+        string? approvedBy, PaperWidth paper, decimal? firstCountDifference = null, DeliverySummary? deliveries = null,
+        ShiftReportDetails? details = null) =>
+        PlainText(Layout(opening, closing, h, cashierName, approvedBy, paper, firstCountDifference, deliveries, details), paper);
 
     /// <summary>ESC/POS bytes for the thermal printer; the drawer is never opened.</summary>
     public static byte[] EscPosBytes(ShiftOpening opening, ShiftClosing closing, ReceiptHeader h, string cashierName, string? approvedBy,
-        PaperWidth paper, decimal? firstCountDifference = null, DeliverySummary? deliveries = null) =>
-        StyledBytes(Layout(opening, closing, h, cashierName, approvedBy, paper, firstCountDifference, deliveries), openDrawer: false);
+        PaperWidth paper, decimal? firstCountDifference = null, DeliverySummary? deliveries = null, ShiftReportDetails? details = null) =>
+        StyledBytes(Layout(opening, closing, h, cashierName, approvedBy, paper, firstCountDifference, deliveries, details), openDrawer: false);
 
     private static string Time(DateTimeOffset at) => at.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
 

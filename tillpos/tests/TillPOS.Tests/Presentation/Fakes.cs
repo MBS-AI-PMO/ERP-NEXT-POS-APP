@@ -149,11 +149,14 @@ public sealed class FakeOutput : IReceiptOutput
         ShiftReports { get; } = [];
 
     public void PrintShiftReport(ShiftOpening opening, ShiftClosing closing, string cashierName, string? approvedBy,
-        decimal? firstCountDifference, DeliverySummary? deliveries = null)
+        decimal? firstCountDifference, DeliverySummary? deliveries = null, ShiftReportDetails? details = null)
     {
         if (Fail) throw new InvalidOperationException("Printer offline");
         ShiftReports.Add((opening, closing, cashierName, approvedBy, firstCountDifference, deliveries));
+        ShiftDetails.Add(details);
     }
+
+    public List<ShiftReportDetails?> ShiftDetails { get; } = [];
 
     public List<(Delivery Delivery, bool Copy)> Deliveries { get; } = [];
 

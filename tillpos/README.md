@@ -195,7 +195,7 @@ View models are in `src/TillPOS.Presentation`, views in `src/TillPOS.App/Views` 
 | Payment: cash F12, card F11, split | `PaymentViewModel` | `PaymentView` | `PaymentCalculator`, `SaleRecorder`, `ReceiptOutput` |
 | Returns (F6), with or without receipt, also other tills' bills | `ReturnViewModel` | `ReturnView` | `ReturnBuilder`, `RemoteReceiptStore`, `RemoteReturnsCheck` |
 | Deliveries: unpaid delivery bills, paid later | `DeliveriesViewModel` | `DeliveriesView` | `DeliveryStore`, Core `Delivery` |
-| Close shift: blind count, supervisor PIN, Z report | `CloseShiftViewModel` | `CloseShiftView` | `ShiftCalculator`, `ShiftReportRenderer` |
+| Close shift: blind count, supervisor PIN, end-of-shift (Z) report | `CloseShiftViewModel` | `CloseShiftView` | `ShiftCalculator`, `ShiftReport` (sales, payments, departments, cashiers, holds and voids), `Departments`, `ShiftReportRenderer` |
 | Supervisor PIN for protected actions | `SupervisorGate` | `Dialogs/PinDialog` | `Authenticator.Supervisor`, `ApprovalStore` |
 | Sync status (header pill) | `SyncStatusViewModel` | `Dialogs/SyncStatusDialog` | `Uploader` counts, last `PullReport` |
 | Upload problems: retry, mark handled, include | `UploadProblemsViewModel` | `UploadProblemsView` | `Uploader`, the stores' upload state |
@@ -249,6 +249,7 @@ One SQLite file per till: `C:\ProgramData\TillPOS\till.db` on a real till (your 
 | `receipt` | **The outbox of bills** (sales and returns): JSON, `sync_status`, `erp_name`, `last_error`, attempts | `ReceiptStore` |
 | `approval_log` | Supervisor actions and their upload state | `ApprovalStore` |
 | `held_cart` | Held bills (F5) | `HeldCartStore` |
+| `shift_event` | Holds and recalls per shift, counted on the end-of-shift report (1.2) | `ShiftStore.LogEvent` |
 | `delivery` | Delivery bills not yet paid | `DeliveryStore` |
 | `remote_receipt` | Other tills' recent bills (for cross-till returns), read-only | `RecentInvoicesFeed` → `RemoteReceiptStore` |
 | `kv` | Key/value state, see below | various |
@@ -350,6 +351,7 @@ Details:
 - Documents are built in `Upload/Payloads.cs`.
 - Each document carries the till's own id: `posa_client_request_id` for bills (`TILL2-20261009143455-000075`), and `custom_offline_id` for shifts (`TILL2-SHIFT-…`) and approvals. The uploader looks the id up first, so a document is **never created twice**, even after a lost answer.
 - Invoices go in as drafts. Their totals are compared with the till's, and only then submitted.
+- Cashiers on shifts (1.2): the shift's `user` stays the till's ERPNext user (POS Awesome checks it). The cashiers go in custom fields made by `tools/erpnext-setup.mjs`: `custom_opened_by` / `custom_opened_by_user` on both shifts, `custom_closed_by` / `custom_closed_by_user` and `custom_cashier_sales` (bills and total per cashier) on the closing. Until the fields exist ERPNext ignores them.
 - Write guard: the app uses a read-only client everywhere. A writer exists only in Live mode where Live is allowed (`UploadPipeline.LiveWriter`).
 
 ## 10. Building packages

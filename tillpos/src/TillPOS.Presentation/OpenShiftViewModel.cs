@@ -129,6 +129,8 @@ public sealed class OpenShiftViewModel : ObservableObject
             [new ReceiptPayment(counter.CashMode, amount)])
         {
             CounterName = counter.DisplayName,
+            CashierName = session.Cashier.Name,
+            CashierUser = session.Cashier.User,
             CashMode = counter.CashMode,
             CardMode = counter.CardMode,
         };

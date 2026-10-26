@@ -255,6 +255,7 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
             Error($"Could not hold the bill: {ex.Message}");
             return;
         }
+        LogShiftEvent(ShiftEventKind.Hold);
         Info("Bill put on hold");
         Changed();                                    // the cart is empty now: saves "[]" as the autosave
         RefreshHeldCount();
@@ -309,6 +310,7 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
             RecallFailed();
             return;
         }
+        if (taken is not null) LogShiftEvent(ShiftEventKind.Recall);
         if (taken is null) Error("That bill was already recalled elsewhere — check the items");
         else if (failed.Count > 0) Error($"{failed.Count.ToString(CultureInfo.InvariantCulture)} item(s) on the held bill can no longer be sold");
         else Info("Bill recalled");
@@ -417,6 +419,20 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
     }
 
     /// <summary>The recall could not finish: the held bill was never removed, so the screen is emptied again (autosave "[]").</summary>
+    /// <summary>Counts a hold or recall for the shift report; a failure to log never stops the sale.</summary>
+    private void LogShiftEvent(ShiftEventKind kind)
+    {
+        if (session.Shift is not { } shift) return;
+        try
+        {
+            ctx.Shifts.LogEvent(new ShiftEvent(shift.ClientId, kind, session.Cashier?.Name ?? "", ctx.Clock.Now));
+        }
+        catch (Exception)
+        {
+            // Only the report's count is affected.
+        }
+    }
+
     private void RecallFailed()
     {
         Cart.Clear();

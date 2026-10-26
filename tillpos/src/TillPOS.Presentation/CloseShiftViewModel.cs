@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using TillPOS.Core.Catalog;
 using TillPOS.Core.Sales;
 using TillPOS.Core.Security;
 using TillPOS.Core.Shifts;
@@ -145,7 +146,13 @@ public sealed class CloseShiftViewModel : ObservableObject
                 return;
             }
 
-            var toStore = result with { ClosedAt = ctx.Clock.Now };
+            var toStore = result with
+            {
+                ClosedAt = ctx.Clock.Now,
+                ClosedBy = session.Cashier?.Id,
+                ClosedByName = session.Cashier?.Name,
+                ClosedByUser = session.Cashier?.User,
+            };
             try
             {
                 ctx.Shifts.Close(toStore);
@@ -178,9 +185,20 @@ public sealed class CloseShiftViewModel : ObservableObject
         {
             // The report prints without the delivery lines rather than not at all.
         }
+        ShiftReportDetails? details = null;
         try
         {
-            ctx.Output.PrintShiftReport(opening, result, session.Cashier?.Name ?? opening.Cashier, approvedBy, null, deliveries);
+            var sale = ctx.NewSaleContextFor(counter.PosProfile);
+            details = ShiftReport.Build(opening, result, ctx.Receipts.ByShift(opening.ClientId), ctx.Approvals.ByShift(opening.ClientId),
+                ctx.Shifts.Events(opening.ClientId), counter.CashMode, code => Departments.Of(sale.Catalog, code), sale.Money);
+        }
+        catch (Exception)
+        {
+            // The short report prints rather than none.
+        }
+        try
+        {
+            ctx.Output.PrintShiftReport(opening, result, session.Cashier?.Name ?? opening.Cashier, approvedBy, null, deliveries, details);
         }
         catch (Exception ex)
         {

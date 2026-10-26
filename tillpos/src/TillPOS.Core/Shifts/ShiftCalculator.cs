@@ -16,6 +16,11 @@ public sealed record ShiftOpening(string ClientId, string Cashier, string Counte
     public string? CounterName { get; init; }
     public string CashMode { get => cashMode; init => cashMode = value ?? ""; }
     public string CardMode { get => cardMode; init => cardMode = value ?? ""; }
+
+    /// <summary>The name and ERPNext user of the cashier who opened the shift (<see cref="Cashier"/> is their POS Cashier id);
+    /// null on shifts opened before 1.2.0.</summary>
+    public string? CashierName { get; init; }
+    public string? CashierUser { get; init; }
 }
 
 public sealed record ShiftModeSummary(string ModeOfPayment, decimal Opening, decimal Expected, decimal Counted, decimal Difference);
@@ -28,7 +33,13 @@ public sealed record ShiftClosing(
     int Returns,
     decimal GrandTotal,
     decimal NetTotal,
-    decimal TotalTaxes);
+    decimal TotalTaxes)
+{
+    /// <summary>The cashier who closed the shift: POS Cashier id, name and ERPNext user; null on shifts closed before 1.2.0.</summary>
+    public string? ClosedBy { get; init; }
+    public string? ClosedByName { get; init; }
+    public string? ClosedByUser { get; init; }
+}
 
 /// <summary>Blind count: the cashier enters counted amounts first; expected amounts and differences are worked out here
 /// (expected = opening + payments taken − change given; refunds are negative payments).</summary>
