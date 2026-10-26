@@ -155,7 +155,7 @@ public static class CashierSalesText
 {
     public static string For(IEnumerable<Receipt> receipts) => string.Join("\n", receipts
         .GroupBy(r => string.IsNullOrWhiteSpace(r.CashierName) ? r.Cashier : r.CashierName!)
-        .Select(g => (Name: g.Key, Bills: g.Count(), Amount: g.Sum(r => r.GrandTotal)))
+        .Select(g => (Name: g.Key, Bills: g.Count(), Amount: g.Sum(r => r.GrandTotal + r.RoundingDifference)))
         .OrderByDescending(c => c.Amount).ThenBy(c => c.Name, StringComparer.Ordinal)
         .Select(c => $"{c.Name}: {c.Bills.ToString(CultureInfo.InvariantCulture)} bills, " +
             decimal.Round(c.Amount, 2, MidpointRounding.AwayFromZero).ToString("0.00", CultureInfo.InvariantCulture)));

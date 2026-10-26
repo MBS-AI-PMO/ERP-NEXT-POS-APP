@@ -68,10 +68,13 @@ public static class ShiftReport
         var salesAmount = R(sales.Sum(r => r.GrandTotal));
         var returnsAmount = R(returns.Sum(r => r.GrandTotal));
         var discount = R(sales.SelectMany(r => r.Lines).Sum(l => Math.Max(0m, R(l.PriceListRate * l.Qty) - l.Amount)));
-        var rounding = R(receipts.Where(r => r.UsesErpRoundedTotal).Sum(r => r.RoundingAdjustment));
+        // What each bill took beyond its grand total: the cash 0.25 rounding, or the few fils of a card-exact charge, so that
+        // net sales equals the payments taken.
+        var rounding = R(receipts.Sum(r => r.RoundingDifference));
 
+        var departmentByItem = new Dictionary<string, string>();   // one catalog lookup per item, not per line
         var departments = receipts.SelectMany(r => r.Lines)
-            .GroupBy(l => departmentOf(l.ItemCode))
+            .GroupBy(l => departmentByItem.TryGetValue(l.ItemCode, out var known) ? known : departmentByItem[l.ItemCode] = departmentOf(l.ItemCode))
             .Select(g => new NamedAmount(g.Key, R(g.Sum(l => l.Amount))))
             .Where(d => d.Amount != 0m)
             .OrderByDescending(d => d.Amount).ThenBy(d => d.Name, StringComparer.Ordinal)
@@ -79,7 +82,7 @@ public static class ShiftReport
 
         var cashiers = receipts
             .GroupBy(r => string.IsNullOrWhiteSpace(r.CashierName) ? r.Cashier : r.CashierName!)
-            .Select(g => new CashierSales(g.Key, g.Count(), R(g.Sum(r => r.GrandTotal)), Taken(g.ToList(), cashMode, R)))
+            .Select(g => new CashierSales(g.Key, g.Count(), R(g.Sum(r => r.GrandTotal + r.RoundingDifference)), Taken(g.ToList(), cashMode, R)))
             .OrderByDescending(c => c.Amount).ThenBy(c => c.Cashier, StringComparer.Ordinal)
             .ToList();
 

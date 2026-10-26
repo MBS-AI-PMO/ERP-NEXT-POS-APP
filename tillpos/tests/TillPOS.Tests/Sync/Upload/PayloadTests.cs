@@ -410,7 +410,7 @@ public partial class PayloadTests
             {"mode_of_payment":"Credit Card","currency":"AED","opening_amount_in_currency":0,"expected_amount_in_currency":20,
             "closing_amount_in_currency":20,"difference_in_currency":0,"opening_amount":0,"expected_amount":20,"closing_amount":20,"difference":0}],
             "custom_offline_id":"TILL2-SHIFT-20261006080000","custom_opened_by":"cashier1","custom_closed_by":null,"custom_closed_by_user":null,
-            "custom_cashier_sales":"cashier1: 2 bills, 23.59","docstatus":0}
+            "custom_cashier_sales":"cashier1: 2 bills, 23.50","docstatus":0}
             """;
         Assert.Equal(golden.ReplaceLineEndings("").Replace("\n", ""), ErpFormat.Json(doc));
     }

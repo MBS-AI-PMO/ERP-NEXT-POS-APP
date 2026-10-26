@@ -418,7 +418,6 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
         ctx.Navigator.Show(newLogin());
     }
 
-    /// <summary>The recall could not finish: the held bill was never removed, so the screen is emptied again (autosave "[]").</summary>
     /// <summary>Counts a hold or recall for the shift report; a failure to log never stops the sale.</summary>
     private void LogShiftEvent(ShiftEventKind kind)
     {
@@ -433,6 +432,7 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
         }
     }
 
+    /// <summary>The recall could not finish: the held bill was never removed, so the screen is emptied again (autosave "[]").</summary>
     private void RecallFailed()
     {
         Cart.Clear();

@@ -64,7 +64,7 @@ public class ShiftReportTests
         var grand = lines.Sum(l => l.Amount);
         return new Receipt(id, kind, null, shift, cashier.ToLowerInvariant(), At.AddMinutes(minute), lines, grand,
             Math.Round(grand / 1.05m, 2), grand - Math.Round(grand / 1.05m, 2), grand, rounding != 0m, grand + rounding, rounding,
-            payments, change, 0m, null) { CashierName = cashier };
+            payments, change, rounding, null) { CashierName = cashier };
     }
 
     private static ApprovalRecord Approval(ApprovalAction action, decimal amount, string shift = Shift) =>
@@ -125,6 +125,8 @@ public class ShiftReportTests
         var d = Build();
         // Cash: 10 − 3 − 3.50 + 2.50 − 0.25 = 5.75; card 30.
         Assert.Equal([new NamedAmount("Cash", M("5.75")), new NamedAmount("Card", 30m)], d.Payments);
+        Assert.Equal(d.NetSales, d.Payments.Sum(p => p.Amount));                 // net sales reconcile with what was taken
+        Assert.Equal(d.NetSales, d.Cashiers.Sum(c => c.Amount));
     }
 
     [Fact]
@@ -136,7 +138,7 @@ public class ShiftReportTests
         Assert.Equal(2, d.Cashiers.Count);
         Assert.Equal(("Sajjad", 2, M("26.50")), (d.Cashiers[0].Cashier, d.Cashiers[0].Bills, d.Cashiers[0].Amount));
         Assert.Equal([new NamedAmount("Card", 30m), new NamedAmount("Cash", M("-3.50"))], d.Cashiers[0].Payments);
-        Assert.Equal(("Simran", 2, M("9.20")), (d.Cashiers[1].Cashier, d.Cashiers[1].Bills, d.Cashiers[1].Amount));
+        Assert.Equal(("Simran", 2, M("9.25")), (d.Cashiers[1].Cashier, d.Cashiers[1].Bills, d.Cashiers[1].Amount));   // 7.00 + 2.20 + 0.05 rounding
         Assert.Equal([new NamedAmount("Cash", M("9.25"))], d.Cashiers[1].Payments);   // 10 − 3 + 2.50 − 0.25
     }
 
