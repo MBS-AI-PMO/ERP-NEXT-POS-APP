@@ -735,4 +735,22 @@ public sealed class PriceHoldRecallTests : IDisposable
         Assert.Contains(id, sale.Message);
         Assert.Contains("Printer offline", sale.Message);
     }
+
+    // ---- Bill lines on offer ----
+
+    [Fact]
+    public void A_line_on_offer_shows_the_normal_price_the_offer_price_and_the_offer_amount()
+    {
+        var sale = NewSale();
+        sale.Scan("222");                                              // rice 40.00, 10% off
+        sale.Scan("222");
+        sale.Scan("111");                                              // milk, no offer
+
+        var rice = sale.Lines.Single(l => l.Name.StartsWith("Basmati", StringComparison.Ordinal));
+        Assert.Equal(("2", "40.00", "36.00", "72.00"), (rice.Qty, rice.Price, rice.Offer, rice.Amount));
+        Assert.Equal(("36.00", "was 40.00"), (rice.ChargedPrice, rice.WasText));       // payment line: 2 × 36.00 = 72.00
+        Assert.Equal(("86.79", "8.00", "78.79"), (sale.Subtotal, sale.Discount, sale.Total));   // 80.00 + 6.79 − 8.00
+        var milk = sale.Lines.Single(l => l.Name.StartsWith("Full Cream", StringComparison.Ordinal));
+        Assert.Equal(("6.79", "", "6.79", "6.79", ""), (milk.Price, milk.Offer, milk.Amount, milk.ChargedPrice, milk.WasText));
+    }
 }

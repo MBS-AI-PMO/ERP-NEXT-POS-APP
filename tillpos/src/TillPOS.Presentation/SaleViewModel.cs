@@ -13,7 +13,24 @@ using TillPOS.Data;
 
 namespace TillPOS.Presentation;
 
-public sealed record SaleLine(Guid Id, int No, string Name, string? Barcode, string Qty, string Price, string Offer, string Amount, bool FromScaleLabel);
+/// <summary>A bill line as shown. On an offer, Price is the normal price and Offer the offer price the line is charged at
+/// (Amount = Qty × Offer); without one, Price is the price charged and Offer is blank.</summary>
+public sealed record SaleLine(Guid Id, int No, string Name, string? Barcode, string Qty, string Price, string Offer, string Amount, bool FromScaleLabel)
+{
+    /// <summary>The unit price the line is charged at (Amount = Qty × this): the offer price, else the price.</summary>
+    public string ChargedPrice => string.IsNullOrEmpty(Offer) ? Price : Offer;
+
+    /// <summary>"was 20.75" beside a charged offer price (payment and delivery lines), blank without an offer.</summary>
+    public string WasText => string.IsNullOrEmpty(Offer) ? "" : "was " + Price;
+
+    /// <summary>The Price and Offer columns of a cart line: the normal price and the offer price when the line is charged
+    /// below its price list rate. Decided from the prices alone, so lines restored at stored prices (a delivery being paid)
+    /// show their offer too; a live line without a rule is always charged its price list rate.</summary>
+    public static (string Price, string Offer) PriceColumns(CartLine l) =>
+        l.Rate < l.PriceListRate
+            ? (Format.Money(l.PriceListRate), Format.Money(l.Rate))
+            : (Format.Money(l.Rate), "");
+}
 
 /// <summary>The main sale screen. Removing a line, lowering a quantity and voiding the bill need a supervisor.
 /// The cart is saved after every change and restored on start (power cut / crash).</summary>
@@ -38,6 +55,7 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
     private string scanText = "";
     private string searchText = "";
     private string itemCount = "0";
+    private string subtotal = "0.00";
     private string discount = "0.00";
     private string vat = "0.00";
     private string total = "0.00";
@@ -93,6 +111,8 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
     public SaleLine? SelectedLine { get => selectedLine; set => SetProperty(ref selectedLine, value); }
     public string ScanText { get => scanText; set => SetProperty(ref scanText, value); }
     public string ItemCount { get => itemCount; private set => SetProperty(ref itemCount, value); }
+    /// <summary>The bill at normal prices, before offers (then Offers &amp; discounts, VAT, TOTAL).</summary>
+    public string Subtotal { get => subtotal; private set => SetProperty(ref subtotal, value); }
     public string Discount { get => discount; private set => SetProperty(ref discount, value); }
     public string Vat { get => vat; private set => SetProperty(ref vat, value); }
     public string Total { get => total; private set => SetProperty(ref total, value); }
@@ -556,11 +576,15 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
     public static IReadOnlyList<SaleLine> LinesOf(Cart cart)
     {
         var totals = cart.Totals();
-        return cart.Lines.Select((l, i) => new SaleLine(l.Id, i + 1, l.Item.ItemName, l.Barcode,
-            l.FromScaleLabel || l.Qty != decimal.Truncate(l.Qty)
-                ? $"{l.Qty.ToString("0.000", CultureInfo.InvariantCulture)} {l.Uom}"
-                : l.Qty.ToString("0", CultureInfo.InvariantCulture),
-            Format.Money(l.Rate), l.Rule?.Label ?? "", Format.Money(totals.Lines[i].Amount), l.FromScaleLabel)).ToList();
+        return cart.Lines.Select((l, i) =>
+        {
+            var (price, offer) = SaleLine.PriceColumns(l);
+            return new SaleLine(l.Id, i + 1, l.Item.ItemName, l.Barcode,
+                l.FromScaleLabel || l.Qty != decimal.Truncate(l.Qty)
+                    ? $"{l.Qty.ToString("0.000", CultureInfo.InvariantCulture)} {l.Uom}"
+                    : l.Qty.ToString("0", CultureInfo.InvariantCulture),
+                price, offer, Format.Money(totals.Lines[i].Amount), l.FromScaleLabel);
+        }).ToList();
     }
 
     /// <summary>Called by the payment screen after the bill was saved (the cart is already empty). Then shows the invoice
@@ -679,6 +703,7 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
         foreach (var line in ScreenOrder(LinesOf(Cart))) Lines.Add(line);
         SelectedLine = Lines.FirstOrDefault(l => l.Id == selectedId);
         ItemCount = Cart.Lines.Count.ToString(CultureInfo.InvariantCulture);
+        Subtotal = Format.Money(Cart.SubtotalBeforeOffers());
         Discount = Format.Money(Cart.DiscountSaved());
         Vat = Format.Money(totals.TotalTaxes);
         Total = Format.Money(totals.GrandTotal);

@@ -92,7 +92,7 @@
                           Command="{Binding DataContext.IncrementCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Id}" />
                 </StackPanel>
                 <TextBlock Grid.Column="3" Text="{Binding Price}" TextAlignment="Right" VerticalAlignment="Center" Style="{StaticResource Money}" />
-                <TextBlock Grid.Column="4" Text="{Binding Offer}" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Warn}" />
+                <TextBlock Grid.Column="4" Text="{Binding Offer}" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Warn}" FontWeight="SemiBold" Style="{StaticResource Money}" />
                 <TextBlock Grid.Column="5" Text="{Binding Amount}" TextAlignment="Right" VerticalAlignment="Center" FontSize="17" Style="{StaticResource Money}" />
                 <Button Focusable="False" Grid.Column="6" Style="{StaticResource DangerIconButton}" Content="&#xE711;" HorizontalAlignment="Right"
                         Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Id}" />
@@ -117,7 +117,7 @@
       <StackPanel>
         <Border Style="{StaticResource Card}" Margin="4,0" Padding="20,14">
           <StackPanel>
-            <DockPanel><TextBlock Text="Lines" Foreground="{StaticResource Muted}" /><TextBlock Text="{Binding ItemCount}" HorizontalAlignment="Right" Style="{StaticResource Money}" /></DockPanel>
+            <DockPanel><TextBlock Foreground="{StaticResource Muted}"><Run Text="Subtotal" /><Run Text="{Binding ItemCount, Mode=OneWay, StringFormat='  ({0} lines)'}" FontSize="12" /></TextBlock><TextBlock Text="{Binding Subtotal}" HorizontalAlignment="Right" Style="{StaticResource Money}" /></DockPanel>
             <DockPanel Margin="0,2,0,0"><TextBlock Text="Offers &amp; discounts" Foreground="{StaticResource Warn}" /><TextBlock Text="{Binding Discount}" HorizontalAlignment="Right" Foreground="{StaticResource Warn}" Style="{StaticResource Money}" /></DockPanel>
             <DockPanel Margin="0,2,0,0"><TextBlock Text="VAT 5% (included)" Foreground="{StaticResource Muted}" /><TextBlock Text="{Binding Vat}" HorizontalAlignment="Right" Style="{StaticResource Money}" /></DockPanel>
             <Separator />

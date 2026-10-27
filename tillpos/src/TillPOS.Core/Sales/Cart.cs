@@ -258,6 +258,9 @@ public sealed class Cart(SaleContext ctx)
     public BillTotals Totals() =>
         taxes.Calculate(lines.Select(l => new TaxLineInput(l.Qty, l.Rate, l.ItemTaxTemplate)).ToList(), ctx.TaxTemplate);
 
+    /// <summary>The bill at normal prices, before offers: subtotal − <see cref="DiscountSaved"/> = the bill total.</summary>
+    public decimal SubtotalBeforeOffers() => Totals().GrandTotal + DiscountSaved();
+
     public decimal DiscountSaved() =>
         Rounder.Round(lines.Sum(l => (l.PriceListRate - l.Rate) * l.Qty), ctx.Money);
 

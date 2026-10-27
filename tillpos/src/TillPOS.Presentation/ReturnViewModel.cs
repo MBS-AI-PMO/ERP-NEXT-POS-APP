@@ -661,7 +661,8 @@ public sealed class ReturnViewModel : ObservableObject
                 var qty = l.FromScaleLabel || l.Qty != decimal.Truncate(l.Qty)
                     ? $"{l.Qty.ToString("0.000", CultureInfo.InvariantCulture)} {l.Uom}"
                     : l.Qty.ToString("0", CultureInfo.InvariantCulture);
-                CartLines.Add(new SaleLine(l.Id, i + 1, l.Item.ItemName, l.Barcode, qty, Format.Money(l.Rate), l.Rule?.Label ?? "",
+                // A refund shows only what is refunded per unit (the return list has no offer column): Price × Qty = Amount.
+                CartLines.Add(new SaleLine(l.Id, i + 1, l.Item.ItemName, l.Barcode, qty, Format.Money(l.Rate), "",
                     Format.Money(totals.Lines[i].Amount), l.FromScaleLabel));
             }
         }

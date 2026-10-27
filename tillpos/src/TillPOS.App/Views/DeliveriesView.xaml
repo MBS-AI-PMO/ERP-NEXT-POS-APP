@@ -94,7 +94,7 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <StackPanel>
                       <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                      <TextBlock FontSize="13" Foreground="{StaticResource Muted}"><Run Text="{Binding Qty, Mode=OneWay}" /><Run Text=" × " /><Run Text="{Binding Price, Mode=OneWay}" /></TextBlock>
+                      <TextBlock FontSize="13" Foreground="{StaticResource Muted}"><Run Text="{Binding Qty, Mode=OneWay}" /><Run Text=" × " /><Run Text="{Binding ChargedPrice, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding WasText, Mode=OneWay}" Foreground="{StaticResource Warn}" /></TextBlock>
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding Amount}" FontSize="17" VerticalAlignment="Center" Margin="0,0,12,0" Style="{StaticResource Money}" />
                     <Button Grid.Column="2" Focusable="False" Style="{StaticResource IconButton}" Content="&#xE738;" ToolTip="Reduce (supervisor)"

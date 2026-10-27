@@ -32,6 +32,7 @@ public sealed class PaymentViewModel : ObservableObject
         // The bill as it is paid (a copy: the sale's list empties when the bill is completed).
         Lines = host.Lines.ToList();
         LineCount = host.ItemCount;
+        Subtotal = Format.Money(host.Cart.SubtotalBeforeOffers());
         Discount = host.Discount;
         Vat = host.Vat;
         Cash.Changed += Recalculate;
@@ -58,6 +59,8 @@ public sealed class PaymentViewModel : ObservableObject
     /// <summary>The bill's lines (read-only on this screen), its line count, offers and VAT, as the sale screen showed them.</summary>
     public IReadOnlyList<SaleLine> Lines { get; }
     public string LineCount { get; }
+    /// <summary>The bill at normal prices, before offers (shown above the offers when there are any).</summary>
+    public string Subtotal { get; }
     public string Discount { get; }
     public string Vat { get; }
     public bool HasOffers => Lines.Any(l => !string.IsNullOrEmpty(l.Offer));

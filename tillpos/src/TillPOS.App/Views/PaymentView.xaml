@@ -35,6 +35,10 @@
         <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
           <Separator Margin="0,0,0,6" />
           <DockPanel Visibility="{Binding HasOffers, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="Subtotal" Foreground="{StaticResource Muted}" />
+            <TextBlock Text="{Binding Subtotal}" HorizontalAlignment="Right" Style="{StaticResource Money}" />
+          </DockPanel>
+          <DockPanel Visibility="{Binding HasOffers, Converter={StaticResource BoolToVisibility}}">
             <TextBlock Text="Offers &amp; discounts" Foreground="{StaticResource Warn}" />
             <TextBlock Text="{Binding Discount}" HorizontalAlignment="Right" Foreground="{StaticResource Warn}" Style="{StaticResource Money}" />
           </DockPanel>
@@ -57,7 +61,7 @@
                     <StackPanel Margin="0,0,10,0">
                       <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                       <TextBlock FontSize="13" Foreground="{StaticResource Muted}">
-                        <Run Text="{Binding Qty, Mode=OneWay}" /><Run Text=" × " /><Run Text="{Binding Price, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding Offer, Mode=OneWay}" Foreground="{StaticResource Warn}" />
+                        <Run Text="{Binding Qty, Mode=OneWay}" /><Run Text=" × " /><Run Text="{Binding ChargedPrice, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding WasText, Mode=OneWay}" Foreground="{StaticResource Warn}" />
                       </TextBlock>
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding Amount}" FontSize="17" VerticalAlignment="Center" Style="{StaticResource Money}" />
