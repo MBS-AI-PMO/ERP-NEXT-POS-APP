@@ -160,4 +160,11 @@ public class PricingRuleSelectorTests
         Assert.Equal("R-FOOD-KG", SelectIn("Kg", M("10"), 1m)!.RuleName);
         Assert.Null(SelectIn("Nos", M("10"), 1m));
     }
+
+    [Fact]
+    public void A_rate_rule_left_at_zero_keeps_the_normal_price_as_in_erpnext()
+    {
+        var blank = new AppliedRule("R-DRAFT", RuleKind.Rate, 0m) { ForUnitOfSale = true };
+        Assert.Equal(M("4.50"), LineMath.RateAfterRule(M("4.50"), 1m, blank, new MoneySettings()));
+    }
 }

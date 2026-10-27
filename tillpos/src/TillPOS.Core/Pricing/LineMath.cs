@@ -11,6 +11,8 @@ public static class LineMath
     {
         priceListRate = Rounder.Round(priceListRate, money);
         if (rule is null) return priceListRate;
+        // ERPNext only overrides the price when the rule's rate is set: a Rate rule left at 0 keeps the normal price.
+        if (rule.Kind == RuleKind.Rate && rule.Value <= 0m) return priceListRate;
         if (rule.ForUnitOfSale) conversionFactor = 1m;
         var rate = rule.Kind switch
         {
