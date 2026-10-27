@@ -160,4 +160,28 @@ public class CartTests
         Assert.Equal(M("258.95"), t.TotalTaxes);
         Assert.Equal(M("327.00"), cart.DiscountSaved());
     }
+
+    [Fact]
+    public void A_pack_offer_applies_to_the_pack_barcode_and_never_to_a_single_piece()
+    {
+        // As on the shop's ERPNext: a 4-piece "OTR" pack with its own barcode and price, offer rule row on unit OTR.
+        catalog.Items.Add(new Item("SOAP", "Soap 125g", "Household", null, "Nos", false, true));
+        catalog.Uoms.Add(new ItemUom("SOAP", "OTR", 4m));
+        catalog.Barcodes.Add(new ItemBarcode("PIECE", "SOAP", null));
+        catalog.Barcodes.Add(new ItemBarcode("PACK", "SOAP", "OTR"));
+        catalog.Prices.Add(new ItemPrice("P-SOAP", "SOAP", "Nos", M("4.50"), null, null));
+        catalog.Prices.Add(new ItemPrice("P-SOAP-OTR", "SOAP", "OTR", M("15.99"), null, null));
+        catalog.Rules.Add(new PricingRule("PROMO-SOAP-OTR", RuleApplyOn.ItemCode, ["SOAP"], RuleKind.Rate, M("14.50"), 0, null, null, null, null, null)
+            { Rows = [new RuleRow("SOAP", "OTR")] });
+        var cart = NewCart();
+
+        cart.AddBarcode("PACK");
+        cart.AddBarcode("PIECE");
+
+        var pack = cart.Lines.Single(l => l.Uom == "OTR");
+        Assert.Equal((M("15.99"), M("14.50"), "PROMO-SOAP-OTR"), (pack.PriceListRate, pack.Rate, pack.Rule?.RuleName));
+        var piece = cart.Lines.Single(l => l.Uom == "Nos");
+        Assert.Equal((M("4.50"), M("4.50")), (piece.PriceListRate, piece.Rate));
+        Assert.Null(piece.Rule);
+    }
 }

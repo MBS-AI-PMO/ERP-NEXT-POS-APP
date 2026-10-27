@@ -206,7 +206,7 @@ View models are in `src/TillPOS.Presentation`, views in `src/TillPOS.App/Views` 
 | Folder | Main classes | Purpose |
 |---|---|---|
 | `Catalog` | `ICatalog`, `PosSettings`, item models | What the till knows about items and the POS profile. |
-| `Pricing` | `PriceResolver`, `PricingRuleSelector`, `LineMath` | Price list rate, pricing rules, discounts. |
+| `Pricing` | `PriceResolver`, `PricingRuleSelector`, `LineMath` | Price list rate, pricing rules, discounts. Since 1.3 a rule row that names a unit applies only to that unit, and its rate or amount is per that unit (as ERPNext); a row without a unit applies to every unit, scaled by the conversion factor. |
 | `Tax` | `TaxCalculator`, `ItemTaxResolver` | VAT, ported from ERPNext's `taxes_and_totals` so totals match ERPNext. |
 | `Money` | `Rounder`, `RoundingMethod` | Rounding exactly like Frappe (`flt`/`rounded`). |
 | `Payments` | `PaymentCalculator` | Cash is rounded to 0.25; card is charged exactly; split payments. |

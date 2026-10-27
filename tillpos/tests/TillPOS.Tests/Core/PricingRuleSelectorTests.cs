@@ -18,7 +18,7 @@ public class PricingRuleSelectorTests
         new(name, on, [target], kind, M(pct), priority, from, upto, priceList, warehouse, unsupported);
 
     private AppliedRule? Select(DateOnly? date = null) =>
-        new PricingRuleSelector(catalog, new MoneySettings(), "Retail", "Stores - S").Select(rice, M("2150"), 1m, date ?? Today);
+        new PricingRuleSelector(catalog, new MoneySettings(), "Retail", "Stores - S").Select(rice, M("2150"), 1m, date ?? Today, "Nos");
 
     [Theory]
     [InlineData(false)]
@@ -109,5 +109,55 @@ public class PricingRuleSelectorTests
     {
         catalog.Rules.Add(Rule("R-QTY", RuleApplyOn.ItemCode, "RICE5", "50", unsupported: "quantity conditions are not supported"));
         Assert.Null(Select());
+    }
+
+    // ---- 1.3.0: rows that name a unit (the shop's offers: "PROMO-MIDWEEK OFFER-<item>-<uom>") ----
+
+    private AppliedRule? SelectIn(string uom, decimal plr, decimal cf) =>
+        new PricingRuleSelector(catalog, new MoneySettings(), "Retail", "Stores - S").Select(rice, plr, cf, Today, uom);
+
+    private static PricingRule RateFor(string name, string uom, string rate) =>
+        new PricingRule(name, RuleApplyOn.ItemCode, ["RICE5"], RuleKind.Rate, M(rate), 0, null, null, null, null, null)
+            { Rows = [new RuleRow("RICE5", uom)] };
+
+    [Fact]
+    public void A_rule_row_naming_the_unit_applies_only_to_that_unit()
+    {
+        catalog.Rules.Add(RateFor("R-OTR", "OTR", "14.50"));
+
+        var pack = SelectIn("OTR", M("15.99"), 4m);
+        Assert.Equal("R-OTR", pack!.RuleName);
+        Assert.True(pack.ForUnitOfSale);
+        Assert.Null(SelectIn("Nos", M("4.50"), 1m));          // a single piece never gets the pack offer
+    }
+
+    [Fact]
+    public void A_rate_for_the_unit_sold_is_not_scaled_by_the_pack_size()
+    {
+        var pack = new AppliedRule("R-OTR", RuleKind.Rate, M("14.50")) { ForUnitOfSale = true };
+        var perStockUnit = new AppliedRule("R-ANY", RuleKind.Rate, M("14.50"));
+
+        Assert.Equal(M("14.50"), LineMath.RateAfterRule(M("15.99"), 4m, pack, new MoneySettings()));
+        Assert.Equal(M("58.00"), LineMath.RateAfterRule(M("70.00"), 4m, perStockUnit, new MoneySettings()));   // as before
+    }
+
+    [Fact]
+    public void A_row_without_a_unit_still_applies_to_every_unit()
+    {
+        catalog.Rules.Add(new PricingRule("R-ANY", RuleApplyOn.ItemCode, ["RICE5"], RuleKind.DiscountPercentage, 10m, 0, null, null, null, null, null)
+            { Rows = [new RuleRow("RICE5", null)] });
+
+        Assert.False(SelectIn("OTR", M("15.99"), 4m)!.ForUnitOfSale);
+        Assert.Equal("R-ANY", SelectIn("Nos", M("4.50"), 1m)!.RuleName);
+    }
+
+    [Fact]
+    public void Item_group_rows_can_name_a_unit_too()
+    {
+        catalog.Rules.Add(new PricingRule("R-FOOD-KG", RuleApplyOn.ItemGroup, ["Food"], RuleKind.DiscountPercentage, 5m, 0, null, null, null, null, null)
+            { Rows = [new RuleRow("Food", "Kg")] });
+
+        Assert.Equal("R-FOOD-KG", SelectIn("Kg", M("10"), 1m)!.RuleName);
+        Assert.Null(SelectIn("Nos", M("10"), 1m));
     }
 }

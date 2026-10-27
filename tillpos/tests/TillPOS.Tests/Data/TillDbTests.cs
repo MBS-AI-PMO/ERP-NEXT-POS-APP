@@ -42,4 +42,18 @@ public sealed class TillDbTests : IDisposable
         Assert.Equal($"This database was last used by a newer TillPOS (schema {TillDb.SchemaVersion + 1}). Install that version.", ex.Message);
         Assert.Equal(TillDb.SchemaVersion + 1, UserVersion());   // left as it was
     }
+
+    [Fact]
+    public void Upgrading_to_1_3_downloads_every_pricing_rule_again()
+    {
+        var kv = new CatalogStore(temp.Db);
+        kv.SetValue("sync_mark:Pricing Rule", "{\"Modified\":\"2026-10-25 19:58:00\",\"Name\":\"PRLE-0076\"}");
+        kv.SetValue("sync_mark:Item", "{\"Modified\":\"2026-10-26 22:23:15\",\"Name\":\"001109\"}");
+        SetUserVersion(TillDb.SchemaVersion - 1);
+
+        temp.Db.Migrate();
+
+        Assert.Null(kv.GetValue("sync_mark:Pricing Rule"));
+        Assert.NotNull(kv.GetValue("sync_mark:Item"));      // only the rules are read again
+    }
 }

@@ -77,6 +77,15 @@ Change the Item Price in ERPNext. The till picks it up within about
 Items already on an open bill take the new price (the screen says
 "Price updated: ..."); a bill on the payment screen, deliveries and
 finished bills keep their price.
+OFFERS (PRICING RULES)
+Make an offer as a Pricing Rule in ERPNext (Rate or discount, valid from/to).
+Do NOT change or delete the item's normal price for an offer: when the
+offer ends the till goes back to the normal price by itself.
+The unit on the rule's item row matters: a PCS or Kg rule applies when the
+item is sold in that unit; a pack rule (OTR, OFR, OFFER, Set) applies only
+when that pack's barcode is scanned, never to a single piece. Leave the
+unit empty to apply the offer to every unit. The till shows the offer in
+the "Offer" column within about 90 seconds of saving the rule.
 
 NEW CASHIERS / PIN CHANGES
 Done in ERPNext (POS Cashier list). The till picks them up within about

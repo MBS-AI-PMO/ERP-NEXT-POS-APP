@@ -141,5 +141,10 @@ internal static class Migrations
             cashier TEXT NOT NULL, at TEXT NOT NULL);
         CREATE INDEX ix_shift_event_shift ON shift_event(shift_client_id);
         """,
+        // 1.3.0: Pricing Rules whose rows name a unit are applied now; download every rule again (rules are only re-read
+        // when they change, so the ones stored before as "not supported" would otherwise stay so).
+        """
+        DELETE FROM kv WHERE key = 'sync_mark:Pricing Rule';
+        """,
     ];
 }

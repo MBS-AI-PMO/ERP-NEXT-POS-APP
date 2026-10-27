@@ -168,7 +168,7 @@ public sealed class Cart(SaleContext ctx)
         if (priceListRate is null) return new AddResult(AddOutcome.NoPrice, null);
 
         var plr = Rounder.Round(priceListRate.Value, ctx.Money);
-        var rule = rules.Select(item, plr, cf.Value, date);
+        var rule = rules.Select(item, plr, cf.Value, date, lineUom);
         var rate = LineMath.RateAfterRule(plr, cf.Value, rule, ctx.Money);
         var itemTaxTemplate = itemTaxes.TemplateFor(item, date);
         if (itemTaxTemplate is not null && ctx.Catalog.FindItemTaxTemplate(itemTaxTemplate) is null)
@@ -246,7 +246,7 @@ public sealed class Cart(SaleContext ctx)
         {
             if (prices.PriceListRate(line.Item, line.Uom, line.ConversionFactor, date) is not { } listRate) continue;
             var plr = Rounder.Round(listRate, ctx.Money);
-            var rule = rules.Select(line.Item, plr, line.ConversionFactor, date);
+            var rule = rules.Select(line.Item, plr, line.ConversionFactor, date, line.Uom);
             var rate = LineMath.RateAfterRule(plr, line.ConversionFactor, rule, ctx.Money);
             if (rate == line.Rate && plr == line.PriceListRate) continue;
             changes.Add(new PriceChange(line.Id, line.Item.ItemName, line.Uom, line.Rate, rate));

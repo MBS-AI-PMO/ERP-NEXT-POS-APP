@@ -31,13 +31,14 @@ public static class CatalogMapper
     {
         if (d.Bool("disable") || !d.Bool("selling")) return null;
         var applyOn = d.StrOrNull("apply_on");
-        var (on, targets) = applyOn switch
+        var (on, rows) = applyOn switch
         {
-            "Item Code" => (RuleApplyOn.ItemCode, Targets(d, "items", "item_code")),
-            "Item Group" => (RuleApplyOn.ItemGroup, Targets(d, "item_groups", "item_group")),
-            "Brand" => (RuleApplyOn.Brand, Targets(d, "brands", "brand")),
-            _ => (RuleApplyOn.ItemCode, new List<string>()),
+            "Item Code" => (RuleApplyOn.ItemCode, Rows(d, "items", "item_code")),
+            "Item Group" => (RuleApplyOn.ItemGroup, Rows(d, "item_groups", "item_group")),
+            "Brand" => (RuleApplyOn.Brand, Rows(d, "brands", "brand")),
+            _ => (RuleApplyOn.ItemCode, new List<RuleRow>()),
         };
+        var targets = rows.Select(r => r.Target).Distinct().ToList();
         var kind = d.StrOrNull("rate_or_discount") switch
         {
             "Discount Amount" => RuleKind.DiscountAmount,
@@ -51,7 +52,8 @@ public static class CatalogMapper
             _ => d.Dec("discount_percentage"),
         };
         return new PricingRule(d.Str("name"), on, targets, kind, value, d.Int("priority"), d.Date("valid_from"), d.Date("valid_upto"),
-            d.StrOrNull("for_price_list"), d.StrOrNull("warehouse"), UnsupportedReason(d, applyOn, company));
+            d.StrOrNull("for_price_list"), d.StrOrNull("warehouse"), UnsupportedReason(d, applyOn, company))
+        { Rows = rows };
     }
 
     public static ItemTaxTemplate? ItemTaxTemplate(JsonElement d) =>
@@ -96,17 +98,13 @@ public static class CatalogMapper
     private static string Required(JsonElement profile, string field, string what) =>
         profile.StrOrNull(field) ?? throw new FormatException($"POS Profile '{profile.StrOrNull("name")}' has no {what} — set one in ERPNext.");
 
-    private static List<string> Targets(JsonElement d, string table, string field) =>
-        d.Rows(table).Select(x => x.StrOrNull(field)).OfType<string>().ToList();
-
-    private static bool HasUomRow(JsonElement d, string applyOn) =>
-        d.Rows(applyOn switch { "Item Code" => "items", "Item Group" => "item_groups", _ => "brands" })
-            .Any(r => r.StrOrNull("uom") is not null);
+    /// <summary>The rule's rows with the unit each names (since 1.3.0 a row's unit limits it to items sold in that unit).</summary>
+    private static List<RuleRow> Rows(JsonElement d, string table, string field) =>
+        d.Rows(table).Where(x => x.StrOrNull(field) is not null).Select(x => new RuleRow(x.Str(field), x.StrOrNull("uom"))).ToList();
 
     private static string? UnsupportedReason(JsonElement d, string? applyOn, string? company)
     {
         if (applyOn is not ("Item Code" or "Item Group" or "Brand")) return $"apply_on '{applyOn}' is not supported";
-        if (HasUomRow(d, applyOn)) return "UOM-specific rules are not supported";
         if (d.StrOrNull("price_or_product_discount") == "Product") return "free-item (product) discounts are not supported";
         if (d.Dec("min_qty") > 0 || d.Dec("max_qty") > 0) return "quantity conditions are not supported";
         if (d.Dec("min_amt") > 0 || d.Dec("max_amt") > 0) return "amount conditions are not supported";

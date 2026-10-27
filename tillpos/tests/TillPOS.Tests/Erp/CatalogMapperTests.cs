@@ -43,16 +43,19 @@ public class CatalogMapperTests
     }
 
     [Theory]
-    [InlineData(",\"uom\":\"Box\"", true)]
-    [InlineData(",\"uom\":\"\"", false)]
-    [InlineData("", false)]
-    public void Uom_specific_rules_are_unsupported(string uomJson, bool unsupported)
+    [InlineData(",\"uom\":\"Box\"", "Box")]
+    [InlineData(",\"uom\":\"\"", null)]
+    [InlineData("", null)]
+    public void Rule_rows_keep_their_unit_and_are_supported(string uomJson, string? uom)
     {
         var rule = CatalogMapper.PricingRule(J($$"""
             {"name":"R","apply_on":"Item Code","items":[{"item_code":"WATER"{{uomJson}}}],"selling":1,"rate_or_discount":"Discount Percentage","discount_percentage":10}
             """))!;
-        if (unsupported) Assert.Contains("UOM-specific", rule.UnsupportedReason);
-        else Assert.Null(rule.UnsupportedReason);
+        Assert.Null(rule.UnsupportedReason);
+        Assert.Equal(["WATER"], rule.Targets);
+        var row = Assert.Single(rule.Rows!);
+        Assert.Equal("WATER", row.Target);
+        Assert.Equal(uom, string.IsNullOrEmpty(row.Uom) ? null : row.Uom);
     }
 
     [Fact]
