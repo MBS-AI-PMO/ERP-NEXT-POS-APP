@@ -50,9 +50,20 @@ EVERY DAY
 - F9 Delivery: prints a NOT PAID delivery invoice; take the payment later
   from "Deliveries" (or scan the slip).
 - Returns (F6), Hold/Recall (F5/F7), Void (F8, supervisor), Reprint (Ctrl+P).
+- Today's bills (Ctrl+B): find any of today's bills on this till by number
+  or amount (or scan its barcode), view it, or reprint a copy for a customer.
+  A copy is marked COPY, never opens the drawer, and is counted on the reports.
 - Log out keeps the shift open for the next cashier.
 - Close shift: count the cash and type the card machine total; a
-  supervisor enters their PIN; the Z report prints.
+  supervisor enters their PIN; that shift's END OF SHIFT report prints.
+- Day End, once at the end of the day on each till: log out, press "Day End"
+  on the login screen, supervisor PIN. If a shift is still open, whoever
+  opened it, count its drawer first. The DAY END (Z) report then prints:
+  every shift since the last Day End, with each cashier's sales and counts.
+  If a day was missed the till warns before printing. Press Day End again
+  with nothing new to print a copy.
+  The first Day End after installing 1.4.0 covers only shifts closed after
+  the install.
 - The top bar shows "synced", "uploaded today", "waiting" and "failed".
   Click it to see details. "failed" needs a supervisor (Upload problems).
 - The item just scanned is always the top line of the bill (highlighted);

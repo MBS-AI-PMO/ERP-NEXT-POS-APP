@@ -72,8 +72,13 @@
         <Binding Path="UploadProblemsTotal" Converter="{StaticResource CountToVisibility}" />
       </Button.Visibility>
     </Button>
-    <!-- Supervisor only (asks for a supervisor PIN). Not focusable, so Enter and scanner keys never press it. -->
-    <Button Style="{StaticResource SecondaryButton}" Content="Settings" Focusable="False" FontSize="14" MinHeight="48" local:ButtonIcon.Glyph="&#xE713;"
-            HorizontalAlignment="Right" VerticalAlignment="Bottom" Padding="14,0" Command="{Binding SettingsCommand}" />
+    <!-- Supervisor only (each asks for a supervisor PIN). Not focusable, so Enter and scanner keys never press them. -->
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+      <Button Style="{StaticResource SecondaryButton}" Content="Day End" Focusable="False" FontSize="14" MinHeight="48" local:ButtonIcon.Glyph="&#xE9D2;"
+              Padding="14,0" Margin="0,0,8,0" Command="{Binding DayEndCommand}"
+              ToolTip="Closes any open shift on this till, then prints the Day End (Z) report over all shifts since the last one" />
+      <Button Style="{StaticResource SecondaryButton}" Content="Settings" Focusable="False" FontSize="14" MinHeight="48" local:ButtonIcon.Glyph="&#xE713;"
+              Padding="14,0" Command="{Binding SettingsCommand}" />
+    </StackPanel>
   </Grid>
 </UserControl>

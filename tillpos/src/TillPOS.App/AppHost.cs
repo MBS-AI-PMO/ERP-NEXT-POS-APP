@@ -99,6 +99,7 @@ public sealed class AppHost
             RemoteReceipts = remoteReceipts,
             RemoteReturnsCheck = remoteReturns,
             Deliveries = new DeliveryStore(db, receipts),
+            DayEnds = new DayEndStore(db),
             TaxTemplates = catalog.FindSalesTaxTemplate,
             RefreshPrices = () => syncService is { } s ? s.RefreshPricesNowAsync(stop.Token) : Task.FromResult(new PriceRefresh(false, 0, null)),
         };

@@ -102,12 +102,23 @@ For card + cash, choose "Split": the bill is rounded to 0.25 like cash, and
 the card part must leave a cash part in 0.25 steps (the till says which card
 amounts work).
 
+TODAY'S BILLS
+Ctrl+B lists today's bills on this till. Type a bill number or amount, or scan
+the bill's barcode. "View" shows it; "Reprint copy" prints it marked COPY,
+without opening the drawer. Reprints are counted on the reports.
+
 CLOSING THE SHIFT
 Press "Close shift". Count the drawer (how many of each note and coin, or
 the total) and type the card machine's settlement total. The screen does not
-show what the till expected. Press "Close shift & print Z report": a
-supervisor must enter their PIN. The Z report then prints with the expected,
-counted and difference amounts for cash and card, for the supervisor.
+show what the till expected. Press "Close shift & print report": a
+supervisor must enter their PIN. The END OF SHIFT report then prints with the
+expected, counted and difference amounts for cash and card, for the supervisor.
+
+DAY END
+At the end of the day, log out and press "Day End" on the login screen
+(supervisor PIN). A shift still open is counted first, whoever opened it. The
+DAY END (Z) report then prints every shift since the last Day End, with each
+cashier's sales and counts. Press it again with nothing new for a copy.
 
 DELIVERIES
 Scan the order's items, then press "Delivery (F9)" and confirm. A
@@ -120,7 +131,7 @@ with the exact amount (no change). It then prints the normal invoice
 marked "DELIVERY - PAID" and counts in the current shift.
 If the customer kept only some items, reduce or remove lines there first
 (supervisor PIN). If the customer refused it, press Cancel (supervisor PIN).
-Deliveries still out are listed on the Z report and stay for the next shift.
+Deliveries still out are listed on the shift report and stay for the next shift.
 
 BARCODE SCANNER
 The scanner must press Enter after the code. Most USB scanners do this

@@ -37,6 +37,10 @@ public sealed class FakeDialogs : IDialogs
 
     /// <summary>Plays the held-bills dialog: gets the view model, returns the id to recall (default: closed).</summary>
     public Func<HeldBillsViewModel, string?> OnHeldBills { get; set; } = _ => null;
+
+    /// <summary>Plays today's bills dialog: gets the view model.</summary>
+    public Action<TodaysBillsViewModel> OnTodaysBills { get; set; } = _ => { };
+    public void ShowTodaysBills(TodaysBillsViewModel vm) => OnTodaysBills(vm);
     public int HeldBillsRequests { get; private set; }
 
     /// <summary>When set, the next PIN prompt stays open until the test completes this (then it is cleared).</summary>
@@ -157,6 +161,14 @@ public sealed class FakeOutput : IReceiptOutput
     }
 
     public List<ShiftReportDetails?> ShiftDetails { get; } = [];
+
+    public List<(DayEndReportData Data, string RunBy, DateTimeOffset RanAt, bool Copy)> DayEnds { get; } = [];
+
+    public void PrintDayEnd(DayEndReportData data, string runBy, DateTimeOffset ranAt, bool copy = false)
+    {
+        if (Fail) throw new InvalidOperationException("Printer offline");
+        DayEnds.Add((data, runBy, ranAt, copy));
+    }
 
     public List<(Delivery Delivery, bool Copy)> Deliveries { get; } = [];
 

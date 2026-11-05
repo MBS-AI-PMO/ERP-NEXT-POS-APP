@@ -77,12 +77,13 @@ public static class DayEndReport
     }
 
     /// <summary>When a Day End was missed: the date the report goes back to, if a shift closed before the day its last shift
-    /// opened. Null for one working day, including a shift past midnight and a Day End run the next morning.</summary>
+    /// opened, or was left open for days. Null for one working day, including a shift past midnight and a Day End run the
+    /// next morning.</summary>
     public static DateOnly? EarlierDate(DayEndReportData data, TimeSpan shopOffset)
     {
         DateOnly DateOf(DateTimeOffset at) => DateOnly.FromDateTime(at.ToOffset(shopOffset).DateTime);
         var lastDay = DateOf(data.Shifts[^1].OpenedAt);
-        var earlier = data.Shifts.FirstOrDefault(s => DateOf(s.ClosedAt) < lastDay);
+        var earlier = data.Shifts.FirstOrDefault(s => DateOf(s.ClosedAt) < lastDay || DateOf(s.OpenedAt) < lastDay.AddDays(-1) || DateOf(s.ClosedAt) > DateOf(s.OpenedAt).AddDays(1));
         return earlier is null ? null : DateOf(earlier.OpenedAt);
     }
 }

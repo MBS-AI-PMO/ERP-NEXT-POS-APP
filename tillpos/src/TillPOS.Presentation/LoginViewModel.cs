@@ -28,6 +28,7 @@ public sealed class LoginViewModel : ObservableObject
         LoginCommand = new RelayCommand(Login);
         SettingsCommand = new AsyncRelayCommand(OpenSettingsAsync);
         UploadProblemsCommand = new AsyncRelayCommand(OpenUploadProblemsAsync);
+        DayEndCommand = new AsyncRelayCommand(RunDayEndAsync);
         RefreshUploadProblems();
         ShiftInfo = OpenShiftInfo();
     }
@@ -42,6 +43,9 @@ public sealed class LoginViewModel : ObservableObject
 
     /// <summary>Upload problems (supervisor): documents ERPNext refused, or left out from before Live.</summary>
     public AsyncRelayCommand UploadProblemsCommand { get; }
+
+    /// <summary>Day End (supervisor): closes any open shift on this till, then prints the Z report over all shifts since the last one.</summary>
+    public AsyncRelayCommand DayEndCommand { get; }
 
     /// <summary>How many documents need a look on the Upload problems screen (failed + excluded).</summary>
     public int UploadProblemsCount { get => uploadProblemsCount; private set => SetProperty(ref uploadProblemsCount, value); }
@@ -81,6 +85,12 @@ public sealed class LoginViewModel : ObservableObject
     public RelayCommand BackspaceCommand { get; }
     public RelayCommand ClearCommand { get; }
     public RelayCommand LoginCommand { get; }
+
+    private Task RunDayEndAsync()
+    {
+        Pin = "";
+        return new DayEndFlow(ctx, session, () => new LoginViewModel(ctx, session, newSale)).RunAsync();
+    }
 
     private async Task OpenUploadProblemsAsync()
     {

@@ -91,6 +91,7 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
         HoldCommand = new RelayCommand(Hold);
         RecallCommand = new RelayCommand(Recall);
         ReprintLastCommand = new RelayCommand(ReprintLast);
+        TodaysBillsCommand = new RelayCommand(() => ctx.Dialogs.ShowTodaysBills(new TodaysBillsViewModel(ctx, session)));
         ReturnCommand = new RelayCommand(Return);
         CloseShiftCommand = new RelayCommand(CloseShift);
         LogOutCommand = new RelayCommand(LogOut);
@@ -152,6 +153,8 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
     public RelayCommand HoldCommand { get; }
     public RelayCommand RecallCommand { get; }
     public RelayCommand ReprintLastCommand { get; }
+    /// <summary>Ctrl+B: today's bills on this till, to view or reprint a copy. Open any time; it does not touch the current bill.</summary>
+    public RelayCommand TodaysBillsCommand { get; }
     public RelayCommand ReturnCommand { get; }
     public RelayCommand CloseShiftCommand { get; }
     public RelayCommand LogOutCommand { get; }
@@ -362,6 +365,7 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
         {
             ctx.Output.Print(receipt, openDrawer: false, copy: copy);
             WriteLastReceipt(ctx.Kv, receipt.ClientId, printed: true);
+            if (copy) LogShiftEvent(ShiftEventKind.Reprint);
             Info($"Reprinted {receipt.ClientId}");
         }
         catch (Exception ex)
@@ -377,6 +381,7 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
             {
                 ctx.Output.Print(receipt, openDrawer: false, copy: copy);
                 WriteLastReceipt(ctx.Kv, receipt.ClientId, printed: true);
+                if (copy) LogShiftEvent(ShiftEventKind.Reprint);
                 return null;
             }
             catch (Exception ex)

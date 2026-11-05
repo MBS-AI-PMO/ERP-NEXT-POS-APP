@@ -25,7 +25,7 @@
   <!-- Scrolls only when the screen is too small (e.g. 125% scaling), so the buttons stay reachable. -->
   <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <Grid>
-      <!-- ===== Blind count. Nothing here shows (or depends on) the expected amounts; they are only on the Z report. ===== -->
+      <!-- ===== Blind count. Nothing here shows (or depends on) the expected amounts; they are only on the shift and Day End reports. ===== -->
       <Grid x:Name="CountStage" MaxWidth="1000" KeyboardNavigation.TabNavigation="Cycle" KeyDown="CountStageKeyDown">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="380" /></Grid.ColumnDefinitions>
@@ -35,7 +35,7 @@
             <TextBlock Text="&#xE72E;" Style="{StaticResource Icon}" FontSize="22" Foreground="{StaticResource Accent}" Margin="0,0,10,0" />
             <TextBlock Text="Close shift — count the drawer" Style="{StaticResource ScreenTitle}" />
           </StackPanel>
-          <TextBlock Text="Enter how many of each note and coin (Enter moves to the next box) and the card machine total. Closing needs a supervisor PIN; the shift (Z) report then prints."
+          <TextBlock Text="Enter how many of each note and coin (Enter moves to the next box) and the card machine total. Closing needs a supervisor PIN; the shift report then prints."
                      Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
           <!-- Bills of this shift not in ERPNext yet: the Closing Shift waits for them. -->
           <TextBlock Text="{Binding UploadWarning}" Foreground="{StaticResource Warn}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0">
@@ -97,8 +97,8 @@
             </StackPanel>
           </Border>
           <TextBlock Text="{Binding Message}" Style="{StaticResource MessageText}" Margin="0,8,0,0" />
-          <Button Focusable="False" Style="{StaticResource PrimaryButton}" Height="72" Margin="4,8,4,4" local:ButtonIcon.Glyph="&#xE73E;" Content="Close shift &amp; print Z report" Command="{Binding CloseCommand}" />
-          <Button Focusable="False" Style="{StaticResource KeyButton}" Height="56" local:ButtonIcon.Glyph="&#xE72B;" Content="Back to the sale (Esc)" Command="{Binding BackCommand}" />
+          <Button Focusable="False" Style="{StaticResource PrimaryButton}" Height="72" Margin="4,8,4,4" local:ButtonIcon.Glyph="&#xE73E;" Content="Close shift &amp; print report" Command="{Binding CloseCommand}" />
+          <Button Focusable="False" Style="{StaticResource KeyButton}" Height="56" local:ButtonIcon.Glyph="&#xE72B;" Content="{Binding BackLabel}" Command="{Binding BackCommand}" />
         </StackPanel>
       </Grid>
   

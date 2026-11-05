@@ -40,6 +40,19 @@ public sealed class ReceiptOutput(TillSettings settings, CatalogStore store) : I
             ShiftReportRenderer.EscPosBytes(opening, closing, header, cashierName, approvedBy, settings.PaperWidth, firstCountDifference, deliveries, details));
     }
 
+    /// <summary>The Day End (Z) report; with no printer it is written to "DAYEND-{time}.txt" ("-COPY" for a reprint) in the receipts folder.</summary>
+    public void PrintDayEnd(DayEndReportData data, string runBy, DateTimeOffset ranAt, bool copy = false)
+    {
+        var header = Header();
+        if (string.IsNullOrWhiteSpace(settings.PrinterName))
+        {
+            File.WriteAllLines(Path.Combine(ReceiptsFolder(), $"DAYEND-{ranAt:yyyyMMddHHmmss}{(copy ? "-COPY" : "")}.txt"),
+                ShiftReportRenderer.DayEndTextLines(data, header, runBy, ranAt, settings.PaperWidth, copy));
+            return;
+        }
+        RawPrinter.Send(settings.PrinterName, ShiftReportRenderer.DayEndEscPosBytes(data, header, runBy, ranAt, settings.PaperWidth, copy));
+    }
+
     /// <summary>The delivery slip; with no printer it is written to "DELIVERY-{id}.txt" ("-COPY" for a reprint).</summary>
     public void PrintDelivery(Delivery delivery, bool copy)
     {

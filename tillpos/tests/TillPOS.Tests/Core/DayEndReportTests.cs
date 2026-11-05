@@ -124,6 +124,9 @@ public class DayEndReportTests
         var missed = DayEndReport.Combine(
             [Shift("S1", "A", 6, 8, "Cash Counter 1", 1m, 1m, day: 2), Shift("S2", "B", 6, 8, "Cash Counter 1", 1m, 1m, day: 3)], 0, 0m, Money);
         Assert.Equal(new DateOnly(2026, 11, 2), DayEndReport.EarlierDate(missed, Gulf));
+
+        var leftOpen = DayEndReport.Combine([Shift("S1", "A", 8, 72, "Cash Counter 1", 1m, 1m)], 0, 0m, Money);
+        Assert.Equal(new DateOnly(2026, 11, 3), DayEndReport.EarlierDate(leftOpen, Gulf));
     }
 
     [Fact]

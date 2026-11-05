@@ -80,6 +80,7 @@ public sealed class PresentationFixture : IDisposable
             RemoteReceipts = new RemoteReceiptStore(db),
             RemoteReturnsCheck = RemoteCheck,
             Deliveries = new DeliveryStore(db, receipts),
+            DayEnds = new DayEndStore(db),
         };
     }
 

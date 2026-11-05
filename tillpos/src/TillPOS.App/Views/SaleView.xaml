@@ -14,6 +14,7 @@
     <KeyBinding Key="F12" Command="{Binding PayCashCommand}" />
     <KeyBinding Key="Delete" Command="{Binding RemoveSelectedCommand}" />
     <KeyBinding Key="P" Modifiers="Control" Command="{Binding ReprintLastCommand}" />
+    <KeyBinding Key="B" Modifiers="Control" Command="{Binding TodaysBillsCommand}" />
   </UserControl.InputBindings>
   <Grid>
     <Grid.ColumnDefinitions>
@@ -185,22 +186,26 @@
         <Button Focusable="False" Style="{StaticResource SecondaryButton}" Height="48" Margin="4,4,4,0" FontSize="15" FontWeight="SemiBold"
                 local:ButtonIcon.Glyph="&#xE72C;" Content="Update prices (F10)" Command="{Binding UpdatePricesCommand}"
                 ToolTip="Fetch the prices changed in ERPNext now (they also arrive by themselves within about 15 seconds)" />
-        <UniformGrid Columns="3" Margin="0,4,0,0">
+        <UniformGrid Columns="4" Margin="0,4,0,0">
           <UniformGrid.Resources>
             <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
               <Setter Property="Focusable" Value="False" />
               <Setter Property="MinHeight" Value="48" />
               <Setter Property="Height" Value="48" />
-              <Setter Property="FontSize" Value="14" />
-              <Setter Property="Padding" Value="8,0" />
+              <Setter Property="FontSize" Value="13" />
+              <Setter Property="Padding" Value="4,0" />
               <Setter Property="Foreground" Value="{StaticResource Muted}" />
               <Setter Property="local:ButtonIcon.Size" Value="15" />
             </Style>
           </UniformGrid.Resources>
           <!-- Reprint shows the bill on screen too (marked COPY), so it visibly works even without a printer. -->
-          <Button Command="{Binding ReprintLastCommand}" local:ButtonIcon.Glyph="&#xE749;" Foreground="{StaticResource Accent}" FontWeight="SemiBold"
+          <Button Command="{Binding ReprintLastCommand}" Foreground="{StaticResource Accent}" FontWeight="SemiBold"
                   ToolTip="Prints the last bill or credit note again (marked COPY) and shows it on screen">
-            <TextBlock Text="Reprint last (Ctrl+P)" TextWrapping="Wrap" TextAlignment="Center" />
+            <TextBlock Text="Reprint last&#10;Ctrl+P" TextAlignment="Center" />
+          </Button>
+          <Button Command="{Binding TodaysBillsCommand}" Foreground="{StaticResource Accent}" FontWeight="SemiBold"
+                  ToolTip="Today's bills on this till: find one, view it or reprint a copy">
+            <TextBlock Text="Today's bills&#10;Ctrl+B" TextAlignment="Center" />
           </Button>
           <Button Content="Log out" local:ButtonIcon.Glyph="&#xE748;" Command="{Binding LogOutCommand}" />
           <Button Content="Close shift" local:ButtonIcon.Glyph="&#xE72E;" Command="{Binding CloseShiftCommand}" />

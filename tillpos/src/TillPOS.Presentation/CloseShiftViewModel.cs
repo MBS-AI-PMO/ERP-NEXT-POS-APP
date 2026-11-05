@@ -88,6 +88,9 @@ public sealed class CloseShiftViewModel : ObservableObject
         }
     }
 
+    /// <summary>Where Back goes: the sale, or the login when the close was started by a Day End.</summary>
+    public string BackLabel { get; init; } = "Back to the sale (Esc)";
+
     public IReadOnlyList<Denomination> Denominations { get; }
 
     /// <summary>The counted cash as one amount; when filled it wins over the denominations.</summary>

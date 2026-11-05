@@ -64,6 +64,8 @@ public sealed class WpfDialogs(
         return dialog.ShowDialog() == true;
     }
 
+    public void ShowTodaysBills(TodaysBillsViewModel vm) => new TodaysBillsDialog(vm) { Owner = owner }.ShowDialog();
+
     public string? ShowHeldBills(HeldBillsViewModel vm)
     {
         var dialog = new HeldBillsDialog(vm) { Owner = owner };

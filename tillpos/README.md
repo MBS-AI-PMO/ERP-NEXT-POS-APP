@@ -195,7 +195,9 @@ View models are in `src/TillPOS.Presentation`, views in `src/TillPOS.App/Views` 
 | Payment: cash F12, card F11, split | `PaymentViewModel` | `PaymentView` | `PaymentCalculator`, `SaleRecorder`, `ReceiptOutput` |
 | Returns (F6), with or without receipt, also other tills' bills | `ReturnViewModel` | `ReturnView` | `ReturnBuilder`, `RemoteReceiptStore`, `RemoteReturnsCheck` |
 | Deliveries: unpaid delivery bills, paid later | `DeliveriesViewModel` | `DeliveriesView` | `DeliveryStore`, Core `Delivery` |
-| Close shift: blind count, supervisor PIN, end-of-shift (Z) report | `CloseShiftViewModel` | `CloseShiftView` | `ShiftCalculator`, `ShiftReport` (sales, payments, departments, cashiers, holds and voids), `Departments`, `ShiftReportRenderer` |
+| Close shift: blind count, supervisor PIN, end-of-shift report | `CloseShiftViewModel` | `CloseShiftView` | `ShiftCalculator`, `ShiftReport` (sales, payments, departments, cashiers, holds and voids), `Departments`, `ShiftReportRenderer` |
+| Day End (Z): closes any open shift, then one report over every shift since the last Day End, per till | `DayEndFlow` | `LoginView` | `DayEndReport`, `DayEndStore` |
+| Today's bills (Ctrl+B): view or reprint a copy of today's bills on this till | `TodaysBillsViewModel` | `TodaysBillsDialog` | `ReceiptStore.Since` |
 | Supervisor PIN for protected actions | `SupervisorGate` | `Dialogs/PinDialog` | `Authenticator.Supervisor`, `ApprovalStore` |
 | Sync status (header pill) | `SyncStatusViewModel` | `Dialogs/SyncStatusDialog` | `Uploader` counts, last `PullReport` |
 | Upload problems: retry, mark handled, include | `UploadProblemsViewModel` | `UploadProblemsView` | `Uploader`, the stores' upload state |
@@ -249,7 +251,8 @@ One SQLite file per till: `C:\ProgramData\TillPOS\till.db` on a real till (your 
 | `receipt` | **The outbox of bills** (sales and returns): JSON, `sync_status`, `erp_name`, `last_error`, attempts | `ReceiptStore` |
 | `approval_log` | Supervisor actions and their upload state | `ApprovalStore` |
 | `held_cart` | Held bills (F5) | `HeldCartStore` |
-| `shift_event` | Holds and recalls per shift, counted on the end-of-shift report (1.2) | `ShiftStore.LogEvent` |
+| `shift_event` | Holds, recalls and reprints per shift, counted on the reports (1.2, reprints 1.4) | `ShiftStore.LogEvent` |
+| `day_end` | Day End (Z) reports as printed; `shift.day_end_id` says which report a shift is on (1.4; 0 = closed before 1.4) | `DayEndStore` |
 | `delivery` | Delivery bills not yet paid | `DeliveryStore` |
 | `remote_receipt` | Other tills' recent bills (for cross-till returns), read-only | `RecentInvoicesFeed` → `RemoteReceiptStore` |
 | `kv` | Key/value state, see below | various |

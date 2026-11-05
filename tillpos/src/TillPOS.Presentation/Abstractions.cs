@@ -46,6 +46,9 @@ public interface IDialogs
 
     /// <summary>Shows the held bills (modal). Returns the id of the bill to recall, or null.</summary>
     string? ShowHeldBills(HeldBillsViewModel vm);
+
+    /// <summary>Shows today's bills on this till (modal), to view or reprint a copy.</summary>
+    void ShowTodaysBills(TodaysBillsViewModel vm);
 }
 
 /// <summary>The outcome of fetching changed prices: Online = ERPNext answered; ChangedPrices = price rows that changed;
@@ -63,12 +66,16 @@ public interface IReceiptOutput
     /// reprint ("*** COPY ***").</summary>
     void Print(Receipt receipt, bool openDrawer, bool copy = false);
 
-    /// <summary>Prints the shift (Z) report; throws if the printer fails (the shift is already closed). Never opens the drawer.
+    /// <summary>Prints the shift report; throws if the printer fails (the shift is already closed). Never opens the drawer.
     /// <paramref name="approvedBy"/> is the supervisor who approved the close; <paramref name="firstCountDifference"/> is a
     /// first count's cash difference to print (null: none; the blind close has no recount); <paramref name="details"/> adds the
     /// end-of-shift sections (sales, payments, departments, cashiers, holds and voids); null prints the short report.</summary>
     void PrintShiftReport(ShiftOpening opening, ShiftClosing closing, string cashierName, string? approvedBy, decimal? firstCountDifference,
         DeliverySummary? deliveries = null, ShiftReportDetails? details = null);
+
+    /// <summary>Prints the Day End (Z) report; throws if the printer fails (it is already saved). Never opens the drawer.
+    /// <paramref name="copy"/> marks a reprint.</summary>
+    void PrintDayEnd(DayEndReportData data, string runBy, DateTimeOffset ranAt, bool copy = false);
 
     /// <summary>Prints a delivery's NOT PAID slip (<paramref name="copy"/>: a reprint); never opens the drawer; throws if the printer fails.</summary>
     void PrintDelivery(Delivery delivery, bool copy);
@@ -114,6 +121,9 @@ public sealed record TillContext(
 
     /// <summary>Delivery bills kept on this till until paid.</summary>
     public required DeliveryStore Deliveries { get; init; }
+
+    /// <summary>The Day End reports, and the closed shifts waiting for the next one.</summary>
+    public required DayEndStore DayEnds { get; init; }
 
     /// <summary>The counter the session's shift belongs to (the default counter when no shift is open). It comes from the
     /// shift, so it cannot change until the shift is closed.</summary>

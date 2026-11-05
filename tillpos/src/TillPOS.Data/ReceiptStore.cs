@@ -68,6 +68,14 @@ public sealed class ReceiptStore(TillDb db) : IReceiptStore
             r => Deserialize(r.GetString(0)), ("@l", limit));
     }
 
+    /// <summary>This till's bills and returns from <paramref name="from"/> on, newest first.</summary>
+    public IReadOnlyList<Receipt> Since(DateTimeOffset from)
+    {
+        using var c = db.Open();
+        return c.Query("SELECT json FROM receipt WHERE created_at >= @from ORDER BY created_at DESC, client_id DESC",
+            r => Deserialize(r.GetString(0)), ("@from", from.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)));
+    }
+
     public int CountPending() => Count("Pending");
 
     public int CountFailed() => Count("Failed");
