@@ -146,5 +146,11 @@ internal static class Migrations
         """
         DELETE FROM kv WHERE key = 'sync_mark:Pricing Rule';
         """,
+        // 1.4.0: Day End reports. Shifts closed before this version already printed their reports: they stay off the first one.
+        """
+        CREATE TABLE day_end (id INTEGER PRIMARY KEY AUTOINCREMENT, ran_at TEXT NOT NULL, run_by TEXT NOT NULL, json TEXT NOT NULL);
+        ALTER TABLE shift ADD COLUMN day_end_id INTEGER;
+        UPDATE shift SET day_end_id = 0 WHERE closed_at IS NOT NULL;
+        """,
     ];
 }

@@ -4,7 +4,7 @@ using TillPOS.Core.Security;
 
 namespace TillPOS.Core.Shifts;
 
-public enum ShiftEventKind { Hold, Recall }
+public enum ShiftEventKind { Hold, Recall, Reprint }
 
 /// <summary>Something done during a shift that is counted on the shift report but is not a bill or an approval.</summary>
 public sealed record ShiftEvent(string ShiftClientId, ShiftEventKind Kind, string Cashier, DateTimeOffset At);
@@ -25,7 +25,8 @@ public sealed record ShiftActivity(
     int BillVoids,
     decimal BillVoidAmount,
     int NoSaleDrawerOpens,
-    int ReturnsWithoutReceipt);
+    int ReturnsWithoutReceipt,
+    int Reprints = 0);
 
 /// <summary>The details of the end-of-shift report (beyond the blind-count table of <see cref="ShiftClosing"/>).
 /// Amounts include VAT (prices are VAT-inclusive). Gross sales − line discount = sales; sales + returns + rounding = net sales.</summary>
@@ -94,7 +95,8 @@ public static class ShiftReport
             Count(ApprovalAction.LineVoid), Sum(ApprovalAction.LineVoid),
             Count(ApprovalAction.BillVoid), Sum(ApprovalAction.BillVoid),
             Count(ApprovalAction.NoSaleDrawerOpen),
-            Count(ApprovalAction.ReturnWithoutReceipt));
+            Count(ApprovalAction.ReturnWithoutReceipt),
+            events.Count(e => e.Kind == ShiftEventKind.Reprint));
 
         return new ShiftReportDetails(
             receipts.FirstOrDefault()?.ClientId, receipts.LastOrDefault()?.ClientId, sales.Count, returns.Count,

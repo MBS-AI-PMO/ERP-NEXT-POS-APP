@@ -42,7 +42,7 @@ public class ShiftReportRendererTests
         var text = lines.Select(l => l.Text).ToList();
 
         Assert.Equal(new PrintLine("             AL AIN MARKETING L.L.C", LineStyle.Bold), lines[0]);
-        Assert.Equal(new PrintLine("SHIFT REPORT (Z)", LineStyle.Title), lines[1]);
+        Assert.Equal(new PrintLine("SHIFT REPORT", LineStyle.Title), lines[1]);
         Assert.Equal(
         [
             "Shift   : TILL1-SHIFT-20261007080000",
@@ -142,7 +142,7 @@ public class ShiftReportRendererTests
     public void Text_lines_centre_the_title_and_bytes_never_kick_the_drawer()
     {
         var text = ShiftReportRenderer.TextLines(Opening, Closing(), Header, "Test Cashier", null, PaperWidth.Mm80);
-        Assert.Equal("                SHIFT REPORT (Z)", text[1]);
+        Assert.Equal("                  SHIFT REPORT", text[1]);
 
         var bytes = ShiftReportRenderer.EscPosBytes(Opening, Closing(), Header, "Test Cashier", "supervisor1", PaperWidth.Mm80);
         Assert.DoesNotContain(bytes.Zip(bytes.Skip(1)), p => p.First == 0x1B && p.Second == 0x70);      // ESC p: drawer kick
@@ -196,7 +196,7 @@ public class ShiftReportRendererTests
         var text = lines.Select(l => l.Text).ToList();
 
         AssertFits(lines, paper);
-        Assert.Contains(new PrintLine("END OF SHIFT (Z)", LineStyle.Title), lines);
+        Assert.Contains(new PrintLine("END OF SHIFT", LineStyle.Title), lines);
         foreach (var heading in new[] { "SHIFT DETAILS", "SALES DETAILS", "PAYMENT DETAILS", "DEPARTMENT-WISE SALES", "CASHIER-WISE SALES",
                      "PAYMENTS BY CASHIER", "CASH DRAWER", "HOLDS AND VOIDS" })
             Assert.Contains(new PrintLine(heading, LineStyle.Bold), lines);
@@ -249,6 +249,6 @@ public class ShiftReportRendererTests
     public void Without_details_the_short_report_prints_as_before()
     {
         var lines = ShiftReportRenderer.Layout(Opening, Closing(), Header, "Test Cashier", null, PaperWidth.Mm80, null, null, null);
-        Assert.Equal(new PrintLine("SHIFT REPORT (Z)", LineStyle.Title), lines[1]);
+        Assert.Equal(new PrintLine("SHIFT REPORT", LineStyle.Title), lines[1]);
     }
 }
