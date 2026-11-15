@@ -46,6 +46,8 @@ public sealed class SaleRecorder(IReceiptStore store, int tillNumber, TenderMode
             Warehouse = cart.Context.Warehouse,
             DisableRoundedTotal = cart.Context.Money.DisableRoundedTotal,
             IsDelivery = deliveryClientId is not null,
+            Customer = cart.Customer?.Id,
+            CustomerName = cart.Customer?.Name,
         };
     }
 

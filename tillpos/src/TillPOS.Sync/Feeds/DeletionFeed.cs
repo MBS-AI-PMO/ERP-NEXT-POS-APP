@@ -7,7 +7,7 @@ namespace TillPOS.Sync.Feeds;
 /// or re-delivered within the pager's overlap window) is left alone: only names still absent are deleted.</summary>
 public sealed class DeletionFeed(SyncContext ctx) : ISyncFeed
 {
-    private static readonly string[] Tracked = ["Item", "Item Price", "Pricing Rule", "Item Tax Template", "Sales Taxes and Charges Template"];
+    private static readonly string[] Tracked = ["Item", "Item Price", "Pricing Rule", "Item Tax Template", "Sales Taxes and Charges Template", "Customer"];
 
     public string Name => "Deleted Document";
 

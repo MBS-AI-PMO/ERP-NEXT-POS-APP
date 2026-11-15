@@ -23,6 +23,8 @@ public sealed class AppHost
     private readonly CatalogStore store;
     private readonly SqliteCatalog catalog;
     private readonly CashierStore cashiers;
+    private readonly CustomerStore customers;
+    private readonly CustomerFeed customerFeed;
     private readonly RemoteReceiptStore remoteReceipts;
     private readonly IErpClient erp;
     private readonly SyncContext syncContext;
@@ -44,6 +46,7 @@ public sealed class AppHost
         store = new CatalogStore(db);
         catalog = new SqliteCatalog(db);
         cashiers = new CashierStore(db);
+        customers = new CustomerStore(db);
         remoteReceipts = new RemoteReceiptStore(db);
         // Everything reads through a read-only view of the client: its writer side is only handed out in Live upload mode.
         // 60 s per request: an upload whose answer does not come in time stays "in progress" for Uploader.InFlightHold (5 min),
@@ -57,6 +60,7 @@ public sealed class AppHost
         {
             Profiles = counters.Select(c => c.PosProfile).ToList(),
         };
+        customerFeed = new CustomerFeed(syncContext, customers, () => DateTimeOffset.Now);   // one instance: it remembers a missing field
 
         var shifts = new ShiftStore(db);
         var receipts = new ReceiptStore(db);
@@ -100,6 +104,8 @@ public sealed class AppHost
             RemoteReturnsCheck = remoteReturns,
             Deliveries = new DeliveryStore(db, receipts),
             DayEnds = new DayEndStore(db),
+            Customers = customers,
+            CustomerHistory = (id, ct) => new TillPOS.Sync.Customers.CustomerHistoryReader(erp).ReadAsync(id, ct),
             TaxTemplates = catalog.FindSalesTaxTemplate,
             RefreshPrices = () => syncService is { } s ? s.RefreshPricesNowAsync(stop.Token) : Task.FromResult(new PriceRefresh(false, 0, null)),
         };
@@ -224,7 +230,7 @@ public sealed class AppHost
 
     /// <summary>The catalog feeds, the cashiers, then the other tills' recent bills (read-only, for cross-till returns).</summary>
     private CatalogPuller NewPuller() => CatalogPuller.CreateDefault(syncContext, catalog.Reload, null, new CashierFeed(syncContext, cashiers),
-        new RecentInvoicesFeed(syncContext, remoteReceipts, settings.TillNumber, () => DateTimeOffset.Now));
+        new RecentInvoicesFeed(syncContext, remoteReceipts, settings.TillNumber, () => DateTimeOffset.Now), customerFeed);
 
     /// <summary>The synced ERPNext cashiers; while none have synced yet, the settings' local test cashiers (hashed once,
     /// kept in memory only and never written to the database). They stop working as soon as ERPNext cashiers sync.</summary>

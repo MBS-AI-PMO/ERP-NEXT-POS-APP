@@ -49,6 +49,9 @@ public interface IDialogs
 
     /// <summary>Shows today's bills on this till (modal), to view or reprint a copy.</summary>
     void ShowTodaysBills(TodaysBillsViewModel vm);
+
+    /// <summary>Customer search (modal). Returns the customer to put on the bill, or null when closed without choosing.</summary>
+    TillPOS.Core.Customers.TillCustomer? ShowCustomer(CustomerViewModel vm);
 }
 
 /// <summary>The outcome of fetching changed prices: Online = ERPNext answered; ChangedPrices = price rows that changed;
@@ -124,6 +127,15 @@ public sealed record TillContext(
 
     /// <summary>The Day End reports, and the closed shifts waiting for the next one.</summary>
     public required DayEndStore DayEnds { get; init; }
+
+    /// <summary>The till's copy of ERPNext's customers; null = none (customer search is then unavailable).</summary>
+    public TillPOS.Core.Customers.ICustomerDirectory? Customers { get; init; }
+
+    /// <summary>Reads a customer's bills from ERPNext (all tills and invoices made in ERPNext); null = only this till's bills.</summary>
+    public Func<string, CancellationToken, Task<TillPOS.Core.Customers.CustomerHistory>>? CustomerHistory { get; init; }
+
+    /// <summary>How long the customer screen waits for ERPNext before showing this till's bills instead.</summary>
+    public TimeSpan CustomerHistoryTimeout { get; init; } = TimeSpan.FromSeconds(6);
 
     /// <summary>The counter the session's shift belongs to (the default counter when no shift is open). It comes from the
     /// shift, so it cannot change until the shift is closed.</summary>

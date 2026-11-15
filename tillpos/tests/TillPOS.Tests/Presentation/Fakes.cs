@@ -41,6 +41,10 @@ public sealed class FakeDialogs : IDialogs
     /// <summary>Plays today's bills dialog: gets the view model.</summary>
     public Action<TodaysBillsViewModel> OnTodaysBills { get; set; } = _ => { };
     public void ShowTodaysBills(TodaysBillsViewModel vm) => OnTodaysBills(vm);
+
+    /// <summary>Plays the customer dialog: gets the view model, returns the customer chosen (default: closed without choosing).</summary>
+    public Func<CustomerViewModel, TillPOS.Core.Customers.TillCustomer?> OnCustomer { get; set; } = _ => null;
+    public TillPOS.Core.Customers.TillCustomer? ShowCustomer(CustomerViewModel vm) => OnCustomer(vm);
     public int HeldBillsRequests { get; private set; }
 
     /// <summary>When set, the next PIN prompt stays open until the test completes this (then it is cleared).</summary>

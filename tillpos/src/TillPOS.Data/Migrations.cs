@@ -152,5 +152,11 @@ internal static class Migrations
         ALTER TABLE shift ADD COLUMN day_end_id INTEGER;
         UPDATE shift SET day_end_id = 0 WHERE closed_at IS NOT NULL;
         """,
+        // 1.5.0: ERPNext's customers, searched by name, phone (national digits) or loyalty member number.
+        """
+        CREATE TABLE customer (name TEXT PRIMARY KEY, customer_name TEXT NOT NULL, mobile TEXT, mobile_digits TEXT, member_no TEXT,
+            customer_group TEXT);
+        CREATE INDEX ix_customer_member ON customer(member_no);
+        """,
     ];
 }

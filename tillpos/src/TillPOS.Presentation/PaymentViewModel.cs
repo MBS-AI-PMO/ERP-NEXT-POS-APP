@@ -34,6 +34,7 @@ public sealed class PaymentViewModel : ObservableObject
         LineCount = host.ItemCount;
         Subtotal = Format.Money(host.Cart.SubtotalBeforeOffers());
         Discount = host.Discount;
+        CustomerName = host.Cart.Customer?.Name ?? "";
         Vat = host.Vat;
         Cash.Changed += Recalculate;
         Card.Changed += Recalculate;
@@ -62,6 +63,9 @@ public sealed class PaymentViewModel : ObservableObject
     /// <summary>The bill at normal prices, before offers (shown above the offers when there are any).</summary>
     public string Subtotal { get; }
     public string Discount { get; }
+    /// <summary>The bill's customer; empty for the counter's default customer.</summary>
+    public string CustomerName { get; }
+    public bool HasCustomer => CustomerName.Length > 0;
     public string Vat { get; }
     public bool HasOffers => Lines.Any(l => !string.IsNullOrEmpty(l.Offer));
 

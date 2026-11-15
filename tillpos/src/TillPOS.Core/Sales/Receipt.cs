@@ -75,6 +75,9 @@ public sealed record Receipt(
     /// <summary>The bill's customer; null = the POS Profile's default customer. A return keeps its original's (ERPNext requires
     /// the same customer on a return as on the bill it returns), e.g. a bill of another till made for a named customer.</summary>
     public string? Customer { get; init; }
+
+    /// <summary>The customer's name, printed on the bill; null for the default customer (and on bills from before 1.5).</summary>
+    public string? CustomerName { get; init; }
 }
 
 /// <summary>The POS Profile payment modes the till uses for cash and card.</summary>

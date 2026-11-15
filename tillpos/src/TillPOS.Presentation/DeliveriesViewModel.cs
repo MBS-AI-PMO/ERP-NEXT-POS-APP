@@ -272,7 +272,11 @@ public sealed class DeliveriesViewModel : ObservableObject, IPaymentHost
     {
         selected = id is null ? null : ctx.Deliveries.Get(id);
         Cart = new Cart(ctx.SaleContextFor(session));
-        if (selected is not null) Cart.RestoreFixed(selected.Bill.Lines);
+        if (selected is not null)
+        {
+            Cart.RestoreFixed(selected.Bill.Lines);
+            if (selected.Bill.Customer is { } customer) Cart.Attach(new TillPOS.Core.Customers.TillCustomer(customer, selected.Bill.CustomerName ?? customer));
+        }
         SelectedLines.Clear();
         foreach (var line in SaleViewModel.LinesOf(Cart)) SelectedLines.Add(line);
         OnPropertyChanged(nameof(Cart));

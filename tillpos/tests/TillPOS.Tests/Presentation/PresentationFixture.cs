@@ -26,6 +26,10 @@ public sealed class PresentationFixture : IDisposable
     public SessionState Session { get; } = new();
     public FakeRemoteReturnsCheck RemoteCheck { get; } = new();
     public TillContext Ctx { get; }
+    public CustomerStore Customers { get; }
+
+    /// <summary>What ERPNext answers for a customer's bills; null = ERPNext cannot be reached (the screen falls back to this till).</summary>
+    public Func<string, CancellationToken, Task<TillPOS.Core.Customers.CustomerHistory>>? CustomerHistory { get; set; }
 
     /// <summary>The default counter (the fixture's usual one): rounded cash, "Cash Counter 2".</summary>
     public static readonly CounterSettings CounterTwo = new("Al Ain Counter 2", "Counter 2", "Cash Counter 2", "Credit Card");
@@ -53,6 +57,7 @@ public sealed class PresentationFixture : IDisposable
         Catalog.Barcodes.Add(new ItemBarcode("000089", "000089", "Kg"));
 
         var db = Temp.Db;
+        Customers = new CustomerStore(db);
         var receipts = new ReceiptStore(db);
         Ctx = new TillContext(
             2, [CounterTwo, TestCounter],
@@ -81,6 +86,10 @@ public sealed class PresentationFixture : IDisposable
             RemoteReturnsCheck = RemoteCheck,
             Deliveries = new DeliveryStore(db, receipts),
             DayEnds = new DayEndStore(db),
+            Customers = Customers,
+            CustomerHistory = (id, ct) => CustomerHistory is { } read
+                ? read(id, ct)
+                : Task.FromException<TillPOS.Core.Customers.CustomerHistory>(new HttpRequestException("ERPNext is not there in tests")),
         };
     }
 

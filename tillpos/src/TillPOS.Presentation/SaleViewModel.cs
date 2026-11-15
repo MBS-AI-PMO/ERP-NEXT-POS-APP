@@ -37,6 +37,8 @@ public sealed record SaleLine(Guid Id, int No, string Name, string? Barcode, str
 public sealed class SaleViewModel : ObservableObject, IPaymentHost
 {
     public const string AutosaveKey = "current_cart";
+    /// <summary>The kv key holding the unfinished bill's customer (JSON), saved with <see cref="AutosaveKey"/>; "" = none.</summary>
+    public const string AutosaveCustomerKey = "current_customer";
     /// <summary>The kv key holding the last completed bill as "{client id}|{1 or 0}" (Ctrl+P reprints it, also after a
     /// restart). The flag is 1 once that bill has printed successfully, so a later print is a "*** COPY ***". One value, so
     /// the id and its flag are always written together.</summary>
@@ -92,6 +94,14 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
         RecallCommand = new RelayCommand(Recall);
         ReprintLastCommand = new RelayCommand(ReprintLast);
         TodaysBillsCommand = new RelayCommand(() => ctx.Dialogs.ShowTodaysBills(new TodaysBillsViewModel(ctx, session)));
+        CustomerCommand = new RelayCommand(ChooseCustomer);
+        DetachCustomerCommand = new RelayCommand(() =>
+        {
+            if (Cart.Customer is null) return;
+            Cart.Detach();
+            Changed();
+            Info("Customer taken off the bill");
+        });
         ReturnCommand = new RelayCommand(Return);
         CloseShiftCommand = new RelayCommand(CloseShift);
         LogOutCommand = new RelayCommand(LogOut);
@@ -155,6 +165,43 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
     public RelayCommand ReprintLastCommand { get; }
     /// <summary>Ctrl+B: today's bills on this till, to view or reprint a copy. Open any time; it does not touch the current bill.</summary>
     public RelayCommand TodaysBillsCommand { get; }
+    /// <summary>F1: find a customer (name, phone, member card) and put them on the bill.</summary>
+    public RelayCommand CustomerCommand { get; }
+    public RelayCommand DetachCustomerCommand { get; }
+
+    /// <summary>The bill's customer (empty = the counter's default customer).</summary>
+    public string CustomerName { get => customerName; private set => SetProperty(ref customerName, value); }
+    public bool HasCustomer { get => hasCustomer; private set => SetProperty(ref hasCustomer, value); }
+    private string customerName = "";
+    private bool hasCustomer;
+
+    private void ChooseCustomer()
+    {
+        if (ctx.Dialogs.ShowCustomer(new CustomerViewModel(ctx, session)) is { } customer) AttachCustomer(customer);
+    }
+
+    private void AttachCustomer(TillPOS.Core.Customers.TillCustomer customer)
+    {
+        Cart.Attach(customer);
+        Changed();
+        Info($"Customer: {customer.Name}");
+    }
+
+    /// <summary>The loyalty app's member card scanned on the bill: its customer goes on the bill.</summary>
+    private void ScanMemberCard(string code)
+    {
+        TillPOS.Core.Customers.TillCustomer? customer = null;
+        try
+        {
+            customer = ctx.Customers?.FindByMemberNo(code);
+        }
+        catch (Exception)
+        {
+            // treated as not found
+        }
+        if (customer is null) { Error($"Member card {code.Trim().ToUpperInvariant()} not found — search the customer with F1"); return; }
+        AttachCustomer(customer);
+    }
     public RelayCommand ReturnCommand { get; }
     public RelayCommand CloseShiftCommand { get; }
     public RelayCommand LogOutCommand { get; }
@@ -162,6 +209,7 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
 
     public void Scan(string code)
     {
+        if (TillPOS.Core.Customers.CustomerCodes.IsMemberCode(code)) { ScanMemberCard(code); return; }
         if (ClientIds.IsTillId(code) && OpenDeliverySlip(code)) return;
         Added(Cart.AddBarcode(code), code);
         Changed();
@@ -314,6 +362,7 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
         try
         {
             failed = Cart.Restore(held.Lines);
+            if (held.Customer is { } customer) Cart.Attach(customer);
         }
         catch (Exception)
         {
@@ -549,7 +598,11 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
             : "Prices are up to date");
     }
 
-    public void ClearAutosave() => ctx.Kv.SetValue(AutosaveKey, "[]");
+    public void ClearAutosave()
+    {
+        ctx.Kv.SetValue(AutosaveKey, "[]");
+        ctx.Kv.SetValue(AutosaveCustomerKey, "");
+    }
 
     IReadOnlyList<SaleLine> IPaymentHost.Lines => Lines;
 
@@ -651,6 +704,7 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
         try
         {
             ctx.Kv.SetValue(AutosaveKey, JsonSerializer.Serialize(Cart.Snapshot()));
+            ctx.Kv.SetValue(AutosaveCustomerKey, Cart.Customer is null ? "" : JsonSerializer.Serialize(Cart.Customer));
             return true;
         }
         catch (Exception)
@@ -661,6 +715,7 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
 
     private void RestoreAutosave()
     {
+        RestoreCustomer();
         if (ctx.Kv.GetValue(AutosaveKey) is not { } json) return;
         try
         {
@@ -676,6 +731,20 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
             ClearAutosave();
             Cart.Clear();
             Error("The unfinished bill could not be restored.");
+        }
+    }
+
+    private void RestoreCustomer()
+    {
+        try
+        {
+            if (ctx.Kv.GetValue(AutosaveCustomerKey) is { Length: > 0 } json
+                && JsonSerializer.Deserialize<TillPOS.Core.Customers.TillCustomer>(json) is { } customer)
+                Cart.Attach(customer);
+        }
+        catch (Exception)
+        {
+            // The bill restores without its customer.
         }
     }
 
@@ -712,6 +781,8 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
         Discount = Format.Money(Cart.DiscountSaved());
         Vat = Format.Money(totals.TotalTaxes);
         Total = Format.Money(totals.GrandTotal);
+        CustomerName = Cart.Customer?.Name ?? "";
+        HasCustomer = Cart.Customer is not null;
     }
 
     /// <summary>F9: the bill as a delivery (not paid): saved on the till only, its slip printed, the screen cleared.</summary>

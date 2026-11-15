@@ -58,6 +58,8 @@ public static class Deliveries
             PosProfile = cart.Context.PosProfile,
             Warehouse = cart.Context.Warehouse,
             IsDelivery = true,
+            Customer = cart.Customer?.Id,
+            CustomerName = cart.Customer?.Name,
         };
     }
 

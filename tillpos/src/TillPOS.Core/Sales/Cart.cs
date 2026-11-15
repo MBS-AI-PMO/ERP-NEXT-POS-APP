@@ -106,6 +106,13 @@ public sealed class Cart(SaleContext ctx)
 
     public IReadOnlyList<CartLine> Lines => lines;
 
+    /// <summary>The bill's customer; null = the counter's default customer (Walk-In). Cleared with the bill.</summary>
+    public TillPOS.Core.Customers.TillCustomer? Customer { get; private set; }
+
+    public void Attach(TillPOS.Core.Customers.TillCustomer customer) => Customer = customer;
+
+    public void Detach() => Customer = null;
+
     public AddResult AddBarcode(string barcode)
     {
         var code = barcode.Trim();
@@ -201,7 +208,11 @@ public sealed class Cart(SaleContext ctx)
 
     public void Remove(Guid lineId) => lines.Remove(Find(lineId));
 
-    public void Clear() => lines.Clear();
+    public void Clear()
+    {
+        lines.Clear();
+        Customer = null;
+    }
 
     public IReadOnlyList<HeldLine> Snapshot() =>
         lines.Select(l => new HeldLine(l.Item.ItemCode, l.Uom, l.Qty, l.Barcode, l.FromScaleLabel)).ToList();

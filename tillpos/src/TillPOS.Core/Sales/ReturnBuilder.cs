@@ -76,7 +76,8 @@ public sealed class ReturnBuilder(IReceiptStore store, SaleContext ctx, int till
 
     /// <summary>A checked, priced return that has not been saved.</summary>
     private sealed record Draft(IReadOnlyList<ReceiptLine> Lines, BillTotals Totals, string? ReturnAgainst, IReadOnlyList<ApprovalAction> Needs,
-        string? Customer = null);
+        string? Customer = null,
+        string? CustomerName = null);
 
     private Draft Prepare(Receipt original, IReadOnlyList<ReturnLineRequest> requests)
     {
@@ -106,7 +107,7 @@ public sealed class ReturnBuilder(IReceiptStore store, SaleContext ctx, int till
         // Days are counted in the till's local time; a bill of another till carries ERPNext's posting time read as local time, so
         // tills must run in the ERPNext site's time zone (UAE) for this rule to hold.
         if (DateOnly.FromDateTime(original.CreatedAt.LocalDateTime) < ctx.Today().AddDays(-maxAgeDays)) needs.Add(ApprovalAction.ReturnOldReceipt);
-        return new Draft(WithAmounts(lines, totals), totals, original.ClientId, needs, original.Customer);
+        return new Draft(WithAmounts(lines, totals), totals, original.ClientId, needs, original.Customer, original.CustomerName);
     }
 
     private Draft PrepareWithoutReceipt(Cart cart)
@@ -166,6 +167,7 @@ public sealed class ReturnBuilder(IReceiptStore store, SaleContext ctx, int till
             Warehouse = ctx.Warehouse,
             DisableRoundedTotal = ctx.Money.DisableRoundedTotal,
             Customer = draft.Customer,
+            CustomerName = draft.CustomerName,
         };
         store.Save(receipt);
         return receipt;

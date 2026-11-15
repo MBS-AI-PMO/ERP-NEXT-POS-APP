@@ -9,7 +9,7 @@ public sealed class HeldCartStore(TillDb db)
     public HeldCart Hold(Cart cart, string label, DateTimeOffset at)
     {
         if (cart.Lines.Count == 0) throw new InvalidOperationException("There is nothing to hold.");
-        var held = new HeldCart(Guid.NewGuid().ToString("N"), label, at, cart.Snapshot());
+        var held = new HeldCart(Guid.NewGuid().ToString("N"), label, at, cart.Snapshot()) { Customer = cart.Customer };
         Put(held);
         cart.Clear();
         return held;

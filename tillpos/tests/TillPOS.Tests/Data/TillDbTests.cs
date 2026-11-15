@@ -55,7 +55,7 @@ public sealed class TillDbTests : IDisposable
         using (var c = temp.Db.Open())
         using (var drop = c.CreateCommand())
         {
-            drop.CommandText = "ALTER TABLE shift DROP COLUMN day_end_id; DROP TABLE day_end;";
+            drop.CommandText = "ALTER TABLE shift DROP COLUMN day_end_id; DROP TABLE day_end; DROP TABLE customer;";
             drop.ExecuteNonQuery();
         }
         SetUserVersion(12);
@@ -77,10 +77,10 @@ public sealed class TillDbTests : IDisposable
         using (var c = temp.Db.Open())
         using (var drop = c.CreateCommand())
         {
-            drop.CommandText = "ALTER TABLE shift DROP COLUMN day_end_id; DROP TABLE day_end;";
+            drop.CommandText = "ALTER TABLE shift DROP COLUMN day_end_id; DROP TABLE day_end; DROP TABLE customer;";
             drop.ExecuteNonQuery();
         }
-        SetUserVersion(TillDb.SchemaVersion - 1);
+        SetUserVersion(13);
 
         temp.Db.Migrate();
 

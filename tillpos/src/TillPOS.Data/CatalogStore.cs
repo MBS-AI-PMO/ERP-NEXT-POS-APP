@@ -105,6 +105,7 @@ public sealed class CatalogStore(TillDb db)
             "Pricing Rule" => ["DELETE FROM pricing_rule WHERE name = @n"],
             "Item Tax Template" => ["DELETE FROM item_tax_template WHERE name = @n"],
             "Sales Taxes and Charges Template" => ["DELETE FROM sales_tax_template WHERE name = @n"],
+            "Customer" => ["DELETE FROM customer WHERE name = @n"],
             _ => throw new ArgumentException($"Deleting {doctype} is not supported.", nameof(doctype)),
         };
         using var c = db.Open();
