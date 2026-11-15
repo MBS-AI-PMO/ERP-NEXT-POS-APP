@@ -64,6 +64,7 @@ public static class ReceiptRenderer
         foreach (var part in Wrap(slip is not null ? "DELIVERY INVOICE" : isReturn ? "TAX CREDIT NOTE" : "TAX INVOICE", w / 2)) Add(part, LineStyle.Title);
         Rule('=');
         if (slip is not null) Centered("*** NOT PAID ***", LineStyle.Bold);
+        else if (r.IsCredit) Centered(isReturn ? "*** CREDITED TO ACCOUNT ***" : "*** CREDIT SALE - NOT PAID ***", LineStyle.Bold);
         else if (r.IsDelivery && !isReturn) Centered("DELIVERY - PAID", LineStyle.Bold);
         if (copy) Centered(CopyMark, LineStyle.Bold);
 
@@ -121,6 +122,8 @@ public static class ReceiptRenderer
             }
             Rule('-');
 
+            // A credit bill is on the customer's account: nothing was paid or refunded at the till.
+            if (r.IsCredit) Add(Pair(isReturn ? "Credited to account" : "On account (credit)", Money(r.GrandTotal), w), LineStyle.Bold);
             // Refunds are paid in cash from the drawer (Plan 3c decision).
             foreach (var payment in r.Payments) Add(Pair(isReturn ? "Refund paid (cash)" : PaymentLabel(payment.ModeOfPayment, h), Money(payment.Amount), w));
             if (r.Change != 0m) Add(Pair("Change", Money(r.Change), w));
@@ -128,6 +131,19 @@ public static class ReceiptRenderer
         var saved = decimal.Round(r.Lines.Where(l => l.Rate < l.PriceListRate).Sum(Saved), 3);
         if (!isReturn && saved > 0m) Add(Pair("You saved", Money(saved), w));
         Rule('-');
+        if (r.IsCredit && !isReturn && slip is null)
+        {
+            Centered("Goods received on credit");
+            Add("");
+            Add("");
+            Add("Customer signature:");
+            Add("");
+            Add(new string('_', w));
+            Add("Name:");
+            Add("");
+            Add(new string('_', w));
+            Rule('-');
+        }
 
         if (h.Footer is { } footer) Centered(footer);
         Centered("Prices include 5% VAT");

@@ -3,13 +3,15 @@ using TillPOS.Core.Money;
 
 namespace TillPOS.Core.Payments;
 
-public enum TenderKind { Cash, Card, Split }
+/// <summary>Credit: the whole bill goes on the customer's account (unpaid in ERPNext); nothing is taken at the till.</summary>
+public enum TenderKind { Cash, Card, Split, Credit }
 
 public sealed record Tender(TenderKind Kind, decimal CardAmount, decimal CashTendered)
 {
     public static Tender Cash(decimal tendered) => new(TenderKind.Cash, 0m, tendered);
     public static Tender Card() => new(TenderKind.Card, 0m, 0m);
     public static Tender Split(decimal cardAmount, decimal cashTendered) => new(TenderKind.Split, cardAmount, cashTendered);
+    public static Tender Credit() => new(TenderKind.Credit, 0m, 0m);
 }
 
 /// <summary>How a bill is paid. GrandTotal is ERPNext's exact total; AmountDue is what the customer pays.
@@ -42,6 +44,7 @@ public sealed class PaymentCalculator(MoneySettings money)
         TenderKind.Cash => WithCash(grandTotal, TenderKind.Cash, 0m, grandTotal, tender.CashTendered),
         TenderKind.Card => CardOnly(grandTotal),
         TenderKind.Split => Split(grandTotal, tender),
+        TenderKind.Credit => OnCredit(grandTotal),
         _ => throw new ArgumentOutOfRangeException(nameof(tender)),
     };
 
@@ -53,8 +56,16 @@ public sealed class PaymentCalculator(MoneySettings money)
         {
             TenderKind.Cash => WithCash(grandTotal, TenderKind.Cash, 0m, grandTotal, CashRound(grandTotal)),
             TenderKind.Card => CardOnly(grandTotal),
+            TenderKind.Credit => OnCredit(grandTotal),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), "Refunds are paid in cash or to the card."),
         };
+    }
+
+    /// <summary>On the customer's account: the exact total (ERPNext keeps it unrounded), nothing tendered, no change.</summary>
+    private PaymentPlan OnCredit(decimal grandTotal)
+    {
+        var total = Rounder.Round(grandTotal, money);
+        return new PaymentPlan(TenderKind.Credit, grandTotal, false, total, 0m, 0m, 0m, 0m, 0m, total - grandTotal);
     }
 
     /// <summary>Card only: the bill total to 2 decimals (a card machine charges fils, 11.429 → 11.43), never rounded to the

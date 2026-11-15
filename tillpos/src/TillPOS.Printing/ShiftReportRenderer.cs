@@ -231,6 +231,14 @@ public static class ShiftReportRenderer
             foreach (var p in d.Payments) Row(p.Name, Money(p.Amount));
             Total(d.Payments.Sum(p => p.Amount));
 
+            // Credit sales are not in the drawer: they are unpaid Sales Invoices on these customers' accounts in ERPNext.
+            if (d.CreditCustomers.Count > 0)
+            {
+                Heading("CREDIT SALES (ON ACCOUNT)");
+                foreach (var c in d.CreditCustomers) Row($"{c.Name} ({N(c.Count)})", Money(c.Amount));
+                Total(d.CreditCustomers.Sum(c => c.Amount));
+            }
+
             Heading("DEPARTMENT-WISE SALES");
             foreach (var dep in d.Departments) Row(dep.Name, Money(dep.Amount));
             Total(d.Departments.Sum(x => x.Amount));

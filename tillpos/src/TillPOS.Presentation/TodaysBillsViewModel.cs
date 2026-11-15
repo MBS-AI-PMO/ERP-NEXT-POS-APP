@@ -72,7 +72,7 @@ public sealed class TodaysBillsViewModel : ObservableObject
         r.Kind == ReceiptKind.Return ? "Return" : r.IsDelivery ? "Delivery" : "Sale",
         string.IsNullOrWhiteSpace(r.CashierName) ? r.Cashier : r.CashierName!,
         Format.Money(r.UsesErpRoundedTotal ? r.RoundedTotal : r.GrandTotal),
-        string.Join(" + ", r.Payments.Select(p => p.ModeOfPayment)));
+        r.IsCredit ? $"On credit: {r.CustomerName ?? r.Customer}" : string.Join(" + ", r.Payments.Select(p => p.ModeOfPayment)));
 
     private Receipt? SelectedReceipt() => Selected is { } row ? today.FirstOrDefault(r => r.ClientId == row.ClientId) : null;
 

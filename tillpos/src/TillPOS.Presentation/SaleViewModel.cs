@@ -655,7 +655,8 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
         WriteLastReceipt(ctx.Kv, receipt.ClientId, printed: printError is null);
         Refresh();
         RefreshDeliveryCount();
-        if (printError is null) Info($"Saved {receipt.ClientId}. Change {Format.Money(receipt.Change)}");
+        if (printError is null && receipt.IsCredit) Info($"Saved {receipt.ClientId} on {receipt.CustomerName ?? receipt.Customer}'s account (not paid). Ask the customer to sign the receipt.");
+        else if (printError is null) Info($"Saved {receipt.ClientId}. Change {Format.Money(receipt.Change)}");
         else if (ctx.ShowReceiptPreview) Error($"Saved {receipt.ClientId}, but the printer failed ({printError}). Use Print again on the invoice, or note bill number {receipt.ClientId}.");
         else Error($"Saved {receipt.ClientId}, but the printer failed ({printError}). Reprint it with Ctrl+P, or note bill number {receipt.ClientId}.");
         ctx.Navigator.Show(this);

@@ -26,6 +26,8 @@ public sealed class SaleRecorder(IReceiptStore store, int tillNumber, TenderMode
         if (plan.GrandTotal != totals.GrandTotal)
             throw new InvalidOperationException("The payment was calculated for a different total; calculate it again.");
         if (!plan.IsComplete) throw new InvalidOperationException($"Still to pay: {plan.Shortfall}.");
+        if (plan.Kind == TillPOS.Core.Payments.TenderKind.Credit && cart.Customer is null)
+            throw new InvalidOperationException("A credit sale needs a customer on the bill.");
 
         var at = now();
         // Card only with rounding on: the card pays the exact total, ERPNext still gets its rounded total (Receipt.ExactCardOnRoundedTotal).
@@ -48,6 +50,7 @@ public sealed class SaleRecorder(IReceiptStore store, int tillNumber, TenderMode
             IsDelivery = deliveryClientId is not null,
             Customer = cart.Customer?.Id,
             CustomerName = cart.Customer?.Name,
+            IsCredit = plan.Kind == TillPOS.Core.Payments.TenderKind.Credit,
         };
     }
 

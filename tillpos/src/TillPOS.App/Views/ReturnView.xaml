@@ -265,7 +265,7 @@
 
         <Border Style="{StaticResource InkCard}" Padding="16,10" Margin="4,8,4,0">
           <StackPanel>
-            <TextBlock Text="REFUND DUE — CASH (AED)" Foreground="{StaticResource OnInkMuted}" FontSize="13" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding RefundDueTitle}" Foreground="{StaticResource OnInkMuted}" FontSize="13" FontWeight="SemiBold" />
             <TextBlock Text="{Binding RefundDueText}" Foreground="White" FontSize="40" FontWeight="Bold" MinHeight="48" Style="{StaticResource Money}" />
             <DockPanel>
               <TextBlock Text="Refund total" Foreground="{StaticResource OnInkMuted}" />

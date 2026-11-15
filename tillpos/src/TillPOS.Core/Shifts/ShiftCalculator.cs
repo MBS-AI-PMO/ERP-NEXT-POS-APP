@@ -48,7 +48,8 @@ public static class ShiftCalculator
     public static ShiftClosing Close(ShiftOpening opening, IReadOnlyList<Receipt> receipts, IReadOnlyDictionary<string, decimal> counted,
         TenderModes modes, DateTimeOffset closedAt, MoneySettings money)
     {
-        receipts = receipts.Where(r => r.ShiftClientId == opening.ClientId).ToList();
+        // Credit sales go on the customer's account as Sales Invoices: not in the drawer, not in the POS Closing Shift.
+        receipts = receipts.Where(r => r.ShiftClientId == opening.ClientId && !r.IsCredit).ToList();
         var names = new List<string> { modes.Cash, modes.Card };
         foreach (var name in opening.OpeningAmounts.Select(p => p.ModeOfPayment)
                      .Concat(receipts.SelectMany(r => r.Payments).Select(p => p.ModeOfPayment))

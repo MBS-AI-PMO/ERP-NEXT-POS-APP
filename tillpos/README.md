@@ -199,6 +199,7 @@ View models are in `src/TillPOS.Presentation`, views in `src/TillPOS.App/Views` 
 | Day End (Z): closes any open shift, then one report over every shift since the last Day End, per till | `DayEndFlow` | `LoginView` | `DayEndReport`, `DayEndStore` |
 | Today's bills (Ctrl+B): view or reprint a copy of today's bills on this till | `TodaysBillsViewModel` | `TodaysBillsDialog` | `ReceiptStore.Since` |
 | Customer (F1): search by name, phone or member card (app barcode scan on the bill); customer on the bill, receipt and invoice; bills, paid and credit from ERPNext (this till's bills offline) | `CustomerViewModel` | `CustomerDialog` | `CustomerStore`, `CustomerHistoryReader` |
+| Credit sales (on account): with a customer on the bill, "Credit" on the payment screen; credit limit checked in ERPNext (refused over it or offline), supervisor PIN, no drawer; uploaded as an unpaid Sales Invoice (not a POS Invoice, not in the POS Closing Shift); its return credits the account; "Credit (on account)" and per-customer lines on the shift and Day End reports | `PaymentViewModel` | `PaymentView` | `CustomerCreditChecker`, `CreditInvoicePayload`, `ShiftReport.CreditCustomers` |
 | Every screen fits the window: below 1280 x 720 the whole window scales down evenly (no scrolling) | `MainWindow.Fit` | `MainWindow` | |
 | Supervisor PIN for protected actions | `SupervisorGate` | `Dialogs/PinDialog` | `Authenticator.Supervisor`, `ApprovalStore` |
 | Sync status (header pill) | `SyncStatusViewModel` | `Dialogs/SyncStatusDialog` | `Uploader` counts, last `PullReport` |

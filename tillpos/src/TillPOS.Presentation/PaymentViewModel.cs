@@ -2,13 +2,16 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TillPOS.Core.Payments;
 using TillPOS.Core.Sales;
+using TillPOS.Core.Security;
+using TillPOS.Core.Shifts;
 
 namespace TillPOS.Presentation;
 
 /// <summary>Payment screen: cash (rounded to the currency fraction), card (exact) or split. Completing saves the bill first,
 /// then prints; the drawer opens only when cash was taken. A printer failure never loses the bill. In Card mode there is
 /// nothing to type: the screen shows the exact amount to charge (<see cref="CardAmountText"/>), and the keypad and quick-cash
-/// buttons do nothing.</summary>
+/// buttons do nothing. Credit (only with a customer on the bill): nothing is taken; the customer's credit limit is checked in
+/// ERPNext (refused over the limit or offline), a supervisor approves, and the bill goes on the customer's account.</summary>
 public sealed class PaymentViewModel : ObservableObject
 {
     private readonly TillContext ctx;
@@ -19,6 +22,7 @@ public sealed class PaymentViewModel : ObservableObject
     private TenderKind kind;
     private bool editCard;
     private bool completed;
+    private bool busy;
     private PaymentPlan? plan;
     private string message = "";
 
@@ -39,13 +43,18 @@ public sealed class PaymentViewModel : ObservableObject
         Cash.Changed += Recalculate;
         Card.Changed += Recalculate;
 
-        SetKindCommand = new RelayCommand<string>(k => { if (Enum.TryParse<TenderKind>(k, out var parsed)) Kind = parsed; });
-        QuickCashCommand = new RelayCommand<decimal>(amount => { if (!IsCard) Cash.Set(amount); });
+        SetKindCommand = new RelayCommand<string>(k =>
+        {
+            if (busy || !Enum.TryParse<TenderKind>(k, out var parsed)) return;
+            if (parsed == TenderKind.Credit && !CanCredit) return;
+            Kind = parsed;
+        });
+        QuickCashCommand = new RelayCommand<decimal>(amount => { if (ShowsCashEntry) Cash.Set(amount); });
         KeyCommand = new RelayCommand<string>(Key);
-        CompleteCommand = new RelayCommand(Complete, () => !completed);
+        CompleteCommand = new RelayCommand(Complete, () => !completed && !busy);
         BackCommand = new RelayCommand(host.BackFromPayment);
 
-        kind = initialKind;
+        kind = initialKind == TenderKind.Credit && !CanCredit ? TenderKind.Cash : initialKind;
         Recalculate();
         PrefillCash();
     }
@@ -66,6 +75,9 @@ public sealed class PaymentViewModel : ObservableObject
     /// <summary>The bill's customer; empty for the counter's default customer.</summary>
     public string CustomerName { get; }
     public bool HasCustomer => CustomerName.Length > 0;
+
+    /// <summary>Credit is offered only with a customer on the bill (never the counter's walk-in customer).</summary>
+    public bool CanCredit => host.Cart.Customer is not null;
     public string Vat { get; }
     public bool HasOffers => Lines.Any(l => !string.IsNullOrEmpty(l.Offer));
 
@@ -82,6 +94,7 @@ public sealed class PaymentViewModel : ObservableObject
             if (!SetProperty(ref kind, value)) return;
             OnPropertyChanged(nameof(IsSplit));
             OnPropertyChanged(nameof(IsCard));
+            OnPropertyChanged(nameof(IsCredit));
             OnPropertyChanged(nameof(ShowsCashEntry));
             OnPropertyChanged(nameof(CardAmountText));
             Recalculate();
@@ -94,8 +107,25 @@ public sealed class PaymentViewModel : ObservableObject
     /// <summary>Card only: the whole bill goes on the card machine.</summary>
     public bool IsCard => kind == TenderKind.Card;
 
-    /// <summary>The "Cash received" box, quick-cash buttons and Change band show (Cash and Split; not Card).</summary>
-    public bool ShowsCashEntry => !IsCard;
+    /// <summary>Credit: the whole bill on the customer's account; nothing is taken now.</summary>
+    public bool IsCredit => kind == TenderKind.Credit;
+
+    /// <summary>The "Cash received" box, quick-cash buttons and Change band show (Cash and Split; not Card or Credit).</summary>
+    public bool ShowsCashEntry => kind is TenderKind.Cash or TenderKind.Split;
+
+    /// <summary>A credit sale is being checked or approved: the screen waits.</summary>
+    public bool Busy
+    {
+        get => busy;
+        private set
+        {
+            if (!SetProperty(ref busy, value)) return;
+            CompleteCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    /// <summary>The credit sale being completed (credit check, supervisor PIN, save, print); null otherwise.</summary>
+    public Task? CreditCompletion { get; private set; }
 
     /// <summary>Card mode: the exact bill total to charge on the card machine (never rounded); "" otherwise.</summary>
     public string CardAmountText => IsCard && Plan is { } p ? Format.Money(p.CardAmount) : "";
@@ -114,7 +144,12 @@ public sealed class PaymentViewModel : ObservableObject
 
     public void Complete()
     {
-        if (completed || Plan is not { } p) return;
+        if (completed || busy || Plan is not { } p) return;
+        if (p.Kind == TenderKind.Credit)
+        {
+            CreditCompletion = CompleteOnCreditAsync(p);
+            return;
+        }
         if (!p.IsComplete)
         {
             Message = $"Still to pay {Format.Money(p.Shortfall)}";
@@ -126,7 +161,66 @@ public sealed class PaymentViewModel : ObservableObject
             Message = "No open shift — log in again.";
             return;
         }
+        Finish(p, cashier, shift);
+    }
 
+    /// <summary>Credit: the customer's limit is checked in ERPNext (this till's credit bills not uploaded yet count too), then a
+    /// supervisor approves; refused over the limit, when ERPNext cannot be reached, or without the PIN.</summary>
+    private async Task CompleteOnCreditAsync(PaymentPlan p)
+    {
+        if (host.Cart.Customer is not { } customer)
+        {
+            Message = "Choose the customer first (F1): a credit sale goes on their account.";
+            return;
+        }
+        if (session.Cashier is not { } cashier || session.Shift is not { } shift)
+        {
+            Message = "No open shift — log in again.";
+            return;
+        }
+
+        Busy = true;
+        try
+        {
+            Message = "Checking the customer's credit limit in ERPNext…";
+            TillPOS.Sync.Customers.CreditDecision decision;
+            try
+            {
+                if (ctx.CreditCheck is null) throw new InvalidOperationException("No ERPNext on this till.");
+                using var timeout = new CancellationTokenSource(ctx.CreditCheckTimeout);
+                decision = await ctx.CreditCheck(customer.Id, grandTotal, timeout.Token);
+            }
+            catch (Exception)
+            {
+                Message = "Cannot reach ERPNext to check the credit limit. Take cash or card, or try again when the till is online.";
+                return;
+            }
+            if (!decision.Allowed)
+            {
+                Message = $"Credit refused. {decision.Message}";
+                ctx.Dialogs.Info($"Credit refused for {customer.Name}.\n\n{decision.Message}\n\nTake cash or card instead.");
+                return;
+            }
+
+            Message = "";
+            var supervisor = await new SupervisorGate(ctx, session).ApproveAsync(ApprovalAction.CreditSale,
+                $"Credit sale {Format.Money(grandTotal)} to {customer.Name}. {decision.Message}", amount: grandTotal);
+            if (supervisor is null)
+            {
+                Message = "The credit sale was not approved.";
+                return;
+            }
+            Finish(p, cashier, shift);
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    /// <summary>Saves the bill, then prints it (the drawer opens only when cash was taken) and leaves the screen.</summary>
+    private void Finish(PaymentPlan p, Cashier cashier, ShiftOpening shift)
+    {
         Receipt receipt;
         try
         {
@@ -153,7 +247,7 @@ public sealed class PaymentViewModel : ObservableObject
 
     private void Key(string? key)
     {
-        if (IsCard) return;                       // nothing to type: the card amount is the exact total
+        if (!ShowsCashEntry) return;              // Card and Credit: nothing to type, the amount is the exact total
         var entry = IsSplit && EditCard ? Card : Cash;
         if (key == ".") entry.Dot();
         else if (key == "⌫") entry.Backspace();
@@ -168,6 +262,7 @@ public sealed class PaymentViewModel : ObservableObject
             Plan = kind switch
             {
                 TenderKind.Card => calculator.Plan(grandTotal, Tender.Card()),
+                TenderKind.Credit => calculator.Plan(grandTotal, Tender.Credit()),
                 TenderKind.Split => calculator.Plan(grandTotal, Tender.Split(Card.Value ?? 0m, Cash.Value ?? 0m)),
                 _ => calculator.Plan(grandTotal, Tender.Cash(Cash.Value ?? 0m)),
             };

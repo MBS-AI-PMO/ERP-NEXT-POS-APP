@@ -244,6 +244,12 @@ public sealed class ReturnViewModel : ObservableObject
     public string VatText => preview is null ? "" : Format.Money(-preview.TotalTaxes);
     /// <summary>The cash to pay out (rounded, shown positive).</summary>
     public string RefundDueText => preview is null ? "" : Format.Money(-preview.RefundDue);
+
+    /// <summary>The receipt being returned was a credit sale: the return goes back on the customer's account, no cash.</summary>
+    public bool OnCredit => original?.IsCredit == true;
+
+    /// <summary>The heading over the refund amount.</summary>
+    public string RefundDueTitle => OnCredit ? "TAKEN OFF THE CUSTOMER'S ACCOUNT (AED)" : "REFUND DUE — CASH (AED)";
     /// <summary>"Needs supervisor: …" listing every approval the return needs, or "".</summary>
     public string NeedsText => preview is null || preview.Needs.Count == 0 ? "" : $"Needs supervisor: {NeedsList(preview.Needs)}";
 
@@ -504,7 +510,7 @@ public sealed class ReturnViewModel : ObservableObject
         string? printError = null;
         try
         {
-            ctx.Output.Print(receipt, openDrawer: true);
+            ctx.Output.Print(receipt, openDrawer: !receipt.IsCredit);
         }
         catch (Exception ex)
         {
@@ -514,7 +520,14 @@ public sealed class ReturnViewModel : ObservableObject
 
         var refund = Format.Money(-receipt.Payments.Sum(p => p.Amount));
         // The drawer opens through the printer, so when the printer failed the drawer stayed shut.
-        if (printError is null) Info($"Refund {refund} — credit note {receipt.ClientId}");
+        if (receipt.IsCredit)
+        {
+            var credited = Format.Money(-receipt.GrandTotal);
+            var who = receipt.CustomerName ?? receipt.Customer;
+            if (printError is null) Info($"{credited} taken off {who}'s account (no cash paid) — credit note {receipt.ClientId}");
+            else Error($"{credited} taken off {who}'s account (no cash paid) — the printer failed ({printError}). Reprint the credit note with Ctrl+P.");
+        }
+        else if (printError is null) Info($"Refund {refund} — credit note {receipt.ClientId}");
         else Error($"Refund {refund} saved — the printer failed ({printError}). Open the drawer with the key to pay the refund, " +
             "then reprint the credit note with Ctrl+P.");
 
@@ -696,6 +709,8 @@ public sealed class ReturnViewModel : ObservableObject
         OnPropertyChanged(nameof(RefundTotalText));
         OnPropertyChanged(nameof(VatText));
         OnPropertyChanged(nameof(RefundDueText));
+        OnPropertyChanged(nameof(OnCredit));
+        OnPropertyChanged(nameof(RefundDueTitle));
         OnPropertyChanged(nameof(NeedsText));
         if (error is not null)
         {

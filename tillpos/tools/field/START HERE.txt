@@ -109,6 +109,17 @@ member barcode in the customer's app on the bill adds the customer directly.
 The screen shows their bills, total, paid and credit. The bill and receipt
 then carry the customer's name.
 
+CREDIT SALES (ON ACCOUNT)
+With a customer on the bill, the payment screen has a "Credit" button. The
+till checks the customer's credit limit in ERPNext (Customer > Credit Limit):
+over the limit, or offline, the sale is refused. Otherwise a supervisor
+enters their PIN. Nothing is taken, the drawer stays shut, and the receipt
+says CREDIT SALE - NOT PAID with a line for the customer's signature. The
+bill goes to ERPNext as an unpaid Sales Invoice for the customer (due in 30
+days); record their payments in ERPNext. Returning a credit bill takes it off
+the account, no cash. The shift and Day End reports show "Credit (on account)"
+and a CREDIT SALES list per customer; credit is not in the drawer count.
+
 TODAY'S BILLS
 Ctrl+B lists today's bills on this till. Type a bill number or amount, or scan
 the bill's barcode. "View" shows it; "Reprint copy" prints it marked COPY,

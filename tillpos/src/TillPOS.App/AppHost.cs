@@ -106,6 +106,10 @@ public sealed class AppHost
             DayEnds = new DayEndStore(db),
             Customers = customers,
             CustomerHistory = (id, ct) => new TillPOS.Sync.Customers.CustomerHistoryReader(erp).ReadAsync(id, ct),
+            // Credit sales: the customer's limit in ERPNext, counting this till's credit bills not uploaded yet.
+            CreditCheck = (id, amount, ct) => new TillPOS.Sync.Customers.CustomerCreditChecker(erp).CheckAsync(id,
+                store.LoadPosSettings()?.Company ?? throw new InvalidOperationException("The company is not downloaded yet."), amount,
+                receipts.UnsyncedCreditTotal(id), ct),
             TaxTemplates = catalog.FindSalesTaxTemplate,
             RefreshPrices = () => syncService is { } s ? s.RefreshPricesNowAsync(stop.Token) : Task.FromResult(new PriceRefresh(false, 0, null)),
         };

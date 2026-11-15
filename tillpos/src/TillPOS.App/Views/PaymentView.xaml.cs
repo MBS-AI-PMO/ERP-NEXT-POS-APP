@@ -39,6 +39,7 @@ public partial class PaymentView : UserControl
     {
         { IsSplit: true } => CardBox,
         { IsCard: true } => CardAmountBox,
+        { IsCredit: true } => CreditAmountBox,
         _ => CashBox,
     };
 

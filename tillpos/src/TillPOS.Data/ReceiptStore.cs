@@ -68,6 +68,17 @@ public sealed class ReceiptStore(TillDb db) : IReceiptStore
             r => Deserialize(r.GetString(0)), ("@l", limit));
     }
 
+    /// <summary>The total of this till's credit bills (less credit returns) for a customer that are not in ERPNext yet.</summary>
+    public decimal UnsyncedCreditTotal(string customer)
+    {
+        using var c = db.Open();
+        var total = c.Scalar(null, """
+            SELECT COALESCE(SUM(json_extract(json, '$.GrandTotal')), 0) FROM receipt
+            WHERE json_extract(json, '$.Customer') = @c AND json_extract(json, '$.IsCredit') = 1 AND sync_status IN ('Pending', 'Failed')
+            """, ("@c", customer));
+        return Convert.ToDecimal(total, CultureInfo.InvariantCulture);
+    }
+
     /// <summary>This till's bills and returns of a customer, newest first.</summary>
     public IReadOnlyList<Receipt> ForCustomer(string customer)
     {

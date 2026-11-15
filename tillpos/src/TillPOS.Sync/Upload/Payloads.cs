@@ -8,7 +8,11 @@ namespace TillPOS.Sync.Upload;
 
 /// <summary>What the till charged, kept beside the invoice payload (ERPNext calculates its own totals; these are compared with
 /// them after the insert). RoundedTotal is the grand total when the bill does not use ERPNext's rounded total.</summary>
-public sealed record ExpectedTotals(decimal GrandTotal, decimal RoundedTotal, bool UsesRoundedTotal);
+public sealed record ExpectedTotals(decimal GrandTotal, decimal RoundedTotal, bool UsesRoundedTotal)
+{
+    /// <summary>A credit sale: it stays unpaid in ERPNext, so only the total is compared (nothing paid, all outstanding).</summary>
+    public bool OnCredit { get; init; }
+}
 
 /// <summary>A POS Invoice ready to insert, and the totals the till charged.</summary>
 public sealed record InvoicePayload(Dictionary<string, object?> Doc, ExpectedTotals Expected);
@@ -104,7 +108,7 @@ public static class PosInvoicePayload
         return new InvoicePayload(doc, expected);
     }
 
-    private static Dictionary<string, object?> Item(ReceiptLine l, string warehouse, string? originalRow)
+    internal static Dictionary<string, object?> Item(ReceiptLine l, string warehouse, string? originalRow)
     {
         var item = new Dictionary<string, object?>
         {
@@ -289,4 +293,51 @@ public static class ApprovalPayload
     };
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s;
+}
+
+/// <summary>A credit sale (or its return) as a Sales Invoice on the customer's account, made the way the shop's own hotel invoices
+/// are: not a POS bill, stock taken from the warehouse, VAT from the profile's template, unrounded, due in 30 days, unpaid. The
+/// till's bill id (posa_client_request_id, unique) makes it upload exactly once. A return reduces the original's outstanding.</summary>
+public static class CreditInvoicePayload
+{
+    public const string Doctype = "Sales Invoice";
+    public const int DueDays = 30;
+
+    public static InvoicePayload Build(Receipt r, PosSettings profile, string? cashierUser, string till, string? returnAgainstErpName)
+    {
+        if (string.IsNullOrWhiteSpace(r.Customer)) throw new InvalidOperationException($"Credit bill {r.ClientId} has no customer.");
+        var warehouse = string.IsNullOrWhiteSpace(r.Warehouse) ? profile.Warehouse : r.Warehouse;
+        var doc = new Dictionary<string, object?>
+        {
+            ["doctype"] = Doctype,
+            ["is_pos"] = 0,
+            ["update_stock"] = 1,
+            ["company"] = profile.Company,
+            ["customer"] = r.Customer,
+            ["set_posting_time"] = 1,
+            ["posting_date"] = ErpFormat.Date(r.CreatedAt),
+            ["posting_time"] = ErpFormat.Time(r.CreatedAt),
+            ["due_date"] = ErpFormat.Date(r.CreatedAt.AddDays(DueDays)),
+            ["selling_price_list"] = profile.PriceList,
+            ["set_warehouse"] = warehouse,
+            ["ignore_pricing_rule"] = 1,
+            ["disable_rounded_total"] = 1,
+            ["items"] = r.Lines.Select(l => PosInvoicePayload.Item(l, warehouse, null)).ToList(),
+            ["posa_client_request_id"] = r.ClientId,
+            ["remarks"] = $"Credit sale from TillPOS {till}, bill {r.ClientId}",
+        };
+        if (!string.IsNullOrWhiteSpace(profile.TaxesAndCharges)) doc["taxes_and_charges"] = profile.TaxesAndCharges;
+        if (!string.IsNullOrWhiteSpace(cashierUser)) doc["posa_cashier"] = cashierUser;
+        if (r.Kind == ReceiptKind.Return)
+        {
+            doc["is_return"] = 1;
+            if (!string.IsNullOrWhiteSpace(returnAgainstErpName))
+            {
+                doc["return_against"] = returnAgainstErpName;
+                doc["update_outstanding_for_self"] = 0;   // the credit note reduces what the original invoice still owes
+            }
+        }
+        doc["docstatus"] = 0; // inserted as a draft, checked, then submitted (Uploader)
+        return new InvoicePayload(doc, new ExpectedTotals(r.GrandTotal, r.GrandTotal, false) { OnCredit = true });
+    }
 }

@@ -134,6 +134,13 @@ public sealed record TillContext(
     /// <summary>Reads a customer's bills from ERPNext (all tills and invoices made in ERPNext); null = only this till's bills.</summary>
     public Func<string, CancellationToken, Task<TillPOS.Core.Customers.CustomerHistory>>? CustomerHistory { get; init; }
 
+    /// <summary>Checks a credit sale against the customer's credit limit in ERPNext (customer id, bill total); null = no ERPNext,
+    /// so credit sales are refused.</summary>
+    public Func<string, decimal, CancellationToken, Task<TillPOS.Sync.Customers.CreditDecision>>? CreditCheck { get; init; }
+
+    /// <summary>How long a credit sale waits for ERPNext's credit check before it is refused (offline).</summary>
+    public TimeSpan CreditCheckTimeout { get; init; } = TimeSpan.FromSeconds(8);
+
     /// <summary>How long the customer screen waits for ERPNext before showing this till's bills instead.</summary>
     public TimeSpan CustomerHistoryTimeout { get; init; } = TimeSpan.FromSeconds(6);
 

@@ -243,9 +243,10 @@ public sealed class Uploader
         var shiftReceipts = receipts.ByShift(id);
         await UploadAsync(
             new Doc(ClosingShiftPayload.Doctype, OfflineIdField, id, ClosingKey(id), $"Closing of shift {id}", true,
-                () => ClosingShiftPayload.Build(opening, closing, openingName, uploaded, profile.PosProfile, profile.Company, user,
-                    profile.Customer, profile.TaxesAndCharges is { Length: > 0 } taxes ? TaxTemplates(taxes) : null, profile.Currency,
-                    shiftReceipts, linked),
+                // Credit sales are Sales Invoices on the customer's account: never in the POS Closing Shift.
+                () => ClosingShiftPayload.Build(opening, closing, openingName, uploaded.Where(u => !u.Receipt.IsCredit).ToList(), profile.PosProfile,
+                    profile.Company, user, profile.Customer, profile.TaxesAndCharges is { Length: > 0 } taxes ? TaxTemplates(taxes) : null,
+                    profile.Currency, shiftReceipts.Where(r => !r.IsCredit).ToList(), linked),
                 Check: (checks, body, ct) => checks.ShiftAsync(body, "payment_reconciliation", ct)),
             new Marks(sync.Attempts, name => shifts.MarkSynced(id, ShiftDocument.Closing, name, now()),
                 (error, next, keep) => shifts.MarkFailed(id, ShiftDocument.Closing, error, next, keep),
@@ -300,7 +301,7 @@ public sealed class Uploader
         // the original is read (read-only) and the lines matched. A line that is not there never goes (DryRun: reported).
         IReadOnlyDictionary<int, string>? originalRows = null;
         PayloadIssue? rowIssue = null;
-        if (returnAgainst is not null && !IsStandIn(returnAgainst)
+        if (returnAgainst is not null && !receipt.IsCredit && !IsStandIn(returnAgainst)
             && !(Mode == UploadMode.DryRun && previewed.Contains(InvoiceKey(receipt.ClientId))))
         {
             try
@@ -320,10 +321,12 @@ public sealed class Uploader
             }
         }
 
-        var payload = PosInvoicePayload.Build(receipt, profile.PosProfile, profile, openingName, receipt.CashierUser, till, returnAgainst,
-            originalRows);
+        // A credit sale goes on the customer's account as a Sales Invoice (never a POS bill of the shift).
+        var payload = receipt.IsCredit
+            ? CreditInvoicePayload.Build(receipt, profile, receipt.CashierUser, till, returnAgainst)
+            : PosInvoicePayload.Build(receipt, profile.PosProfile, profile, openingName, receipt.CashierUser, till, returnAgainst, originalRows);
         return await UploadAsync(
-            new Doc(PosInvoicePayload.Doctype, InvoiceIdField, receipt.ClientId, InvoiceKey(receipt.ClientId), label, true, () => payload.Doc,
+            new Doc(receipt.IsCredit ? CreditInvoicePayload.Doctype : PosInvoicePayload.Doctype, InvoiceIdField, receipt.ClientId, InvoiceKey(receipt.ClientId), label, true, () => payload.Doc,
                 payload.Expected, profile.WriteOffLimit, async (checks, body, ct) =>
                 {
                     var issues = await checks.InvoiceAsync(receipt, body, ct);
@@ -800,6 +803,9 @@ public sealed class Uploader
         if (Math.Abs(grand - till.GrandTotal) > limit || (till.UsesRoundedTotal && Math.Abs(rounded - till.RoundedTotal) > limit))
             problems.Add(string.Create(CultureInfo.InvariantCulture,
                 $"ERPNext's total is {grand} (rounded {rounded}), but the till charged {till.GrandTotal} (rounded {till.RoundedTotal})"));
+        if (till.OnCredit)
+            return problems.Count == 0 ? null : string.Create(CultureInfo.InvariantCulture,
+                $"{found.Name}: {string.Join("; ", problems)}: over the write-off limit {limit}. Check the invoice in ERPNext.");
         var due = rounded != 0m ? rounded : grand;
         var paid = erp.Dec("paid_amount") - erp.Dec("change_amount") + erp.Dec("write_off_amount");
         if (Math.Abs(paid - due) > limit)

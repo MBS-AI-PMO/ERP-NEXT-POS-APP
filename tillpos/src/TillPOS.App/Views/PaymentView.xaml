@@ -90,7 +90,8 @@
           </StackPanel>
         </DockPanel>
       </Border>
-      <UniformGrid Columns="3" Margin="0,8">
+      <!-- Rows="1": three buttons, or four when Credit shows (a customer is on the bill). -->
+      <UniformGrid Rows="1" Margin="0,8">
         <Button Focusable="False" Command="{Binding SetKindCommand}" CommandParameter="Cash">
           <Button.Style>
             <Style TargetType="Button" BasedOn="{StaticResource KindButton}">
@@ -136,7 +137,30 @@
           </Button.Style>
           <TextBlock Text="Split: card + cash" TextWrapping="Wrap" TextAlignment="Center" />
         </Button>
+        <Button Focusable="False" Content="Credit" local:ButtonIcon.Glyph="&#xE77B;" Command="{Binding SetKindCommand}" CommandParameter="Credit"
+                Visibility="{Binding CanCredit, Converter={StaticResource BoolToVisibility}}">
+          <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource KindButton}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Kind}" Value="Credit">
+                  <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+                  <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+                  <Setter Property="Foreground" Value="{StaticResource Accent}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Button.Style>
+        </Button>
       </UniformGrid>
+      <!-- Credit: nothing is taken; the bill goes on the customer's account (read-only box, it holds the keyboard for Enter). -->
+      <StackPanel Visibility="{Binding IsCredit, Converter={StaticResource BoolToVisibility}}" Margin="4,0">
+        <TextBlock Style="{StaticResource SectionTitle}" Margin="0,8,0,4"><Run Text="On account of " /><Run Text="{Binding CustomerName, Mode=OneWay}" /></TextBlock>
+        <TextBox x:Name="CreditAmountBox" Style="{StaticResource AmountTextBox}" IsReadOnly="True" IsReadOnlyCaretVisible="False"
+                 Text="{Binding GrandTotal, Mode=OneWay}" FontSize="32" FontWeight="Bold" Height="60"
+                 Background="{StaticResource Subtle}" Foreground="{StaticResource Accent}" />
+        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,6,0,0"
+                   Text="No money is taken now. The bill goes to ERPNext as an unpaid invoice for this customer. The credit limit is checked and a supervisor PIN is needed. The customer signs the receipt." />
+      </StackPanel>
       <StackPanel Visibility="{Binding IsSplit, Converter={StaticResource BoolToVisibility}}" Margin="4,0">
         <TextBlock Text="Card part (charge on the card machine)" Style="{StaticResource SectionTitle}" Margin="0,0,0,4" />
         <TextBox x:Name="CardBox" Style="{StaticResource AmountTextBox}" local:Keyboarding.SelectAllOnTap="True"

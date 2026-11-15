@@ -77,7 +77,8 @@ public sealed class ReturnBuilder(IReceiptStore store, SaleContext ctx, int till
     /// <summary>A checked, priced return that has not been saved.</summary>
     private sealed record Draft(IReadOnlyList<ReceiptLine> Lines, BillTotals Totals, string? ReturnAgainst, IReadOnlyList<ApprovalAction> Needs,
         string? Customer = null,
-        string? CustomerName = null);
+        string? CustomerName = null,
+        bool OnCredit = false);
 
     private Draft Prepare(Receipt original, IReadOnlyList<ReturnLineRequest> requests)
     {
@@ -107,7 +108,7 @@ public sealed class ReturnBuilder(IReceiptStore store, SaleContext ctx, int till
         // Days are counted in the till's local time; a bill of another till carries ERPNext's posting time read as local time, so
         // tills must run in the ERPNext site's time zone (UAE) for this rule to hold.
         if (DateOnly.FromDateTime(original.CreatedAt.LocalDateTime) < ctx.Today().AddDays(-maxAgeDays)) needs.Add(ApprovalAction.ReturnOldReceipt);
-        return new Draft(WithAmounts(lines, totals), totals, original.ClientId, needs, original.Customer, original.CustomerName);
+        return new Draft(WithAmounts(lines, totals), totals, original.ClientId, needs, original.Customer, original.CustomerName, original.IsCredit);
     }
 
     private Draft PrepareWithoutReceipt(Cart cart)
@@ -127,7 +128,8 @@ public sealed class ReturnBuilder(IReceiptStore store, SaleContext ctx, int till
 
     private ReturnPreview ToPreview(Draft draft)
     {
-        var cash = new PaymentCalculator(ctx.Money).PlanRefund(draft.Totals.GrandTotal, TenderKind.Cash);
+        // A credit bill's return goes back on the customer's account: the exact amount, nothing paid out.
+        var cash = new PaymentCalculator(ctx.Money).PlanRefund(draft.Totals.GrandTotal, draft.OnCredit ? TenderKind.Credit : TenderKind.Cash);
         return new ReturnPreview(draft.Totals.GrandTotal, draft.Totals.TotalTaxes, cash.AmountDue, cash.RoundingDifference, draft.Needs);
     }
 
@@ -148,6 +150,8 @@ public sealed class ReturnBuilder(IReceiptStore store, SaleContext ctx, int till
             foreach (var need in draft.Needs)
                 if (!approvedNeeds.Contains(need)) throw new ApprovalRequiredException(NeedMessage(need));
 
+        if (draft.OnCredit) refundKind = TenderKind.Credit;          // never cash or card for a bill that was never paid
+        else if (refundKind == TenderKind.Credit) throw new InvalidOperationException("Only a credit sale is returned to the customer's account.");
         var totals = draft.Totals;
         var plan = new PaymentCalculator(ctx.Money).PlanRefund(totals.GrandTotal, refundKind);
         var at = now();
@@ -168,6 +172,7 @@ public sealed class ReturnBuilder(IReceiptStore store, SaleContext ctx, int till
             DisableRoundedTotal = ctx.Money.DisableRoundedTotal,
             Customer = draft.Customer,
             CustomerName = draft.CustomerName,
+            IsCredit = refundKind == TenderKind.Credit,
         };
         store.Save(receipt);
         return receipt;

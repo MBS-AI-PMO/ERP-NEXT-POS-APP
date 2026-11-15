@@ -56,6 +56,15 @@ EVERY DAY
   ERPNext for that customer. The Customer screen also shows what they have
   bought: number of bills, total, paid and credit (unpaid), and recent bills.
   Without a customer, bills stay on the Walk-In Customer as before.
+- Credit sale (on account): put the customer on the bill (F1), pay, choose
+  "Credit". The till checks the customer's credit limit in ERPNext (refused
+  over the limit, or when the till is offline), then a supervisor enters
+  their PIN. No money is taken and the drawer stays shut. The receipt says
+  CREDIT SALE - NOT PAID: the customer signs it. The bill goes to ERPNext as
+  an unpaid Sales Invoice for that customer; payments are taken in ERPNext.
+  A return of a credit bill takes it off the customer's account (no cash).
+  Credit is shown on the END OF SHIFT and DAY END (Z) reports as
+  "Credit (on account)" and per customer; it is not in the drawer count.
 - Today's bills (Ctrl+B): find any of today's bills on this till by number
   or amount (or scan its barcode), view it, or reprint a copy for a customer.
   A copy is marked COPY, never opens the drawer, and is counted on the reports.

@@ -72,6 +72,10 @@ public sealed record Receipt(
     /// the delivery's number). The paid invoice prints "DELIVERY - PAID".</summary>
     public bool IsDelivery { get; init; }
 
+    /// <summary>A credit sale (or the return of one): on the customer's account, no payments; uploaded as a Sales Invoice that
+    /// stays unpaid in ERPNext, outside the drawer and the POS Closing Shift.</summary>
+    public bool IsCredit { get; init; }
+
     /// <summary>The bill's customer; null = the POS Profile's default customer. A return keeps its original's (ERPNext requires
     /// the same customer on a return as on the bill it returns), e.g. a bill of another till made for a named customer.</summary>
     public string? Customer { get; init; }

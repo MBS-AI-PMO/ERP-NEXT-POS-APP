@@ -49,10 +49,16 @@ public sealed record ShiftReportDetails(
     ShiftActivity Activity)
 {
     public decimal AverageBill => Sales == 0 ? 0m : Math.Round(SalesAmount / Sales, 2, MidpointRounding.ToEven);
+
+    /// <summary>Credit sales per customer (sales less returns of credit bills), biggest first; empty without any.</summary>
+    public IReadOnlyList<NamedAmount> CreditCustomers { get; init; } = [];
 }
 
 public static class ShiftReport
 {
+    /// <summary>The payment line of credit sales (they are not in the drawer).</summary>
+    public const string CreditPayment = "Credit (on account)";
+
     /// <param name="cashMode">The shift's cash payment mode (change given is taken off it).</param>
     /// <param name="departmentOf">The department of an item code (<see cref="Catalog.Departments.Of"/>).</param>
     public static ShiftReportDetails Build(ShiftOpening opening, ShiftClosing closing, IReadOnlyList<Receipt> receipts,
@@ -83,7 +89,8 @@ public static class ShiftReport
 
         var cashiers = receipts
             .GroupBy(r => string.IsNullOrWhiteSpace(r.CashierName) ? r.Cashier : r.CashierName!)
-            .Select(g => new CashierSales(g.Key, g.Count(), R(g.Sum(r => r.GrandTotal + r.RoundingDifference)), Taken(g.ToList(), cashMode, R)))
+            .Select(g => new CashierSales(g.Key, g.Count(), R(g.Sum(r => r.GrandTotal + r.RoundingDifference)),
+                WithCredit(Taken(g.ToList(), cashMode, R), g.Where(r => r.IsCredit).ToList(), R)))
             .OrderByDescending(c => c.Amount).ThenBy(c => c.Cashier, StringComparer.Ordinal)
             .ToList();
 
@@ -98,12 +105,30 @@ public static class ShiftReport
             Count(ApprovalAction.ReturnWithoutReceipt),
             events.Count(e => e.Kind == ShiftEventKind.Reprint));
 
+        var credit = receipts.Where(r => r.IsCredit).ToList();
+        var payments = closing.Modes.Select(m => new NamedAmount(m.ModeOfPayment, R(m.Expected - m.Opening))).ToList();
+        if (credit.Count > 0) payments.Add(new NamedAmount(CreditPayment, R(credit.Sum(r => r.GrandTotal)), credit.Count(r => r.Kind == ReceiptKind.Sale)));
+        var creditCustomers = credit
+            .GroupBy(r => r.CustomerName ?? r.Customer ?? "")
+            .Select(g => new NamedAmount(g.Key, R(g.Sum(r => r.GrandTotal)), g.Count(r => r.Kind == ReceiptKind.Sale)))
+            .OrderByDescending(c => c.Amount).ThenBy(c => c.Name, StringComparer.Ordinal)
+            .ToList();
+
+        // The closing covers the till bills only (credit sales are Sales Invoices): their VAT and net are added here.
         return new ShiftReportDetails(
             receipts.FirstOrDefault()?.ClientId, receipts.LastOrDefault()?.ClientId, sales.Count, returns.Count,
             salesAmount + discount, discount, salesAmount, returnsAmount, rounding, salesAmount + returnsAmount + rounding,
-            closing.TotalTaxes, closing.NetTotal,
-            closing.Modes.Select(m => new NamedAmount(m.ModeOfPayment, R(m.Expected - m.Opening))).ToList(),
-            departments, cashiers, activity);
+            R(closing.TotalTaxes + credit.Sum(r => r.TotalTaxes)), R(closing.NetTotal + credit.Sum(r => r.NetTotal)),
+            payments, departments, cashiers, activity)
+        {
+            CreditCustomers = creditCustomers,
+        };
+    }
+
+    private static List<NamedAmount> WithCredit(List<NamedAmount> taken, IReadOnlyList<Receipt> credit, Func<decimal, decimal> round)
+    {
+        if (credit.Count > 0) taken.Add(new NamedAmount(CreditPayment, round(credit.Sum(r => r.GrandTotal)), credit.Count(r => r.Kind == ReceiptKind.Sale)));
+        return taken;
     }
 
     /// <summary>What the bills took per payment mode: payments less the change handed back (from the cash mode).</summary>

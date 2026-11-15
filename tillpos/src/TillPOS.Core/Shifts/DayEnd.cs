@@ -41,7 +41,7 @@ public static class DayEndReport
 
         List<NamedAmount> Merge(IEnumerable<NamedAmount> amounts) => amounts
             .GroupBy(a => a.Name)
-            .Select(g => new NamedAmount(g.Key, R(g.Sum(a => a.Amount))))
+            .Select(g => new NamedAmount(g.Key, R(g.Sum(a => a.Amount)), g.Sum(a => a.Count)))
             .ToList();
 
         var cashiers = details.SelectMany(d => d.Cashiers)
@@ -67,7 +67,11 @@ public static class DayEndReport
             Merge(details.SelectMany(d => d.Payments)),
             Merge(details.SelectMany(d => d.Departments)).Where(d => d.Amount != 0m)
                 .OrderByDescending(d => d.Amount).ThenBy(d => d.Name, StringComparer.Ordinal).ToList(),
-            cashiers, activity);
+            cashiers, activity)
+        {
+            CreditCustomers = Merge(details.SelectMany(d => d.CreditCustomers))
+                .OrderByDescending(c => c.Amount).ThenBy(c => c.Name, StringComparer.Ordinal).ToList(),
+        };
 
         return new DayEndReportData(
             ordered[0].Opening.OpenedAt, ordered.Max(s => s.Closing.ClosedAt),
