@@ -66,6 +66,12 @@ public sealed class WpfDialogs(
 
     public void ShowTodaysBills(TodaysBillsViewModel vm) => new TodaysBillsDialog(vm) { Owner = owner }.ShowDialog();
 
+    public TillPOS.Core.Customers.TillCustomer? ShowCustomer(CustomerViewModel vm)
+    {
+        var dialog = new CustomerDialog(vm) { Owner = owner };
+        return dialog.ShowDialog() == true ? dialog.Chosen : null;
+    }
+
     public string? ShowHeldBills(HeldBillsViewModel vm)
     {
         var dialog = new HeldBillsDialog(vm) { Owner = owner };

@@ -32,6 +32,10 @@
           <TextBlock Text="BILL ITEMS" Style="{StaticResource SectionTitle}" />
           <TextBlock HorizontalAlignment="Right" Foreground="{StaticResource Muted}"><Run Text="Lines " /><Run Text="{Binding LineCount, Mode=OneWay}" /></TextBlock>
         </DockPanel>
+        <TextBlock DockPanel.Dock="Top" Margin="0,0,0,6" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                   Visibility="{Binding HasCustomer, Converter={StaticResource BoolToVisibility}}">
+          <Run Text="Customer: " Foreground="{StaticResource Muted}" FontWeight="Normal" /><Run Text="{Binding CustomerName, Mode=OneWay}" />
+        </TextBlock>
         <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
           <Separator Margin="0,0,0,6" />
           <DockPanel Visibility="{Binding HasOffers, Converter={StaticResource BoolToVisibility}}">

@@ -102,6 +102,13 @@ For card + cash, choose "Split": the bill is rounded to 0.25 like cash, and
 the card part must leave a cash part in 0.25 steps (the till says which card
 amounts work).
 
+CUSTOMERS
+F1 (or the "F1" button next to "Walk-in customer") opens the customer list
+from ERPNext. Search by name, phone number or member card; scanning the
+member barcode in the customer's app on the bill adds the customer directly.
+The screen shows their bills, total, paid and credit. The bill and receipt
+then carry the customer's name.
+
 TODAY'S BILLS
 Ctrl+B lists today's bills on this till. Type a bill number or amount, or scan
 the bill's barcode. "View" shows it; "Reprint copy" prints it marked COPY,

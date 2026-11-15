@@ -15,6 +15,7 @@
     <KeyBinding Key="Delete" Command="{Binding RemoveSelectedCommand}" />
     <KeyBinding Key="P" Modifiers="Control" Command="{Binding ReprintLastCommand}" />
     <KeyBinding Key="B" Modifiers="Control" Command="{Binding TodaysBillsCommand}" />
+    <KeyBinding Key="F1" Command="{Binding CustomerCommand}" />
   </UserControl.InputBindings>
   <Grid>
     <Grid.ColumnDefinitions>
@@ -113,36 +114,56 @@
       </Grid>
     </DockPanel>
 
-    <!-- The right column scrolls only if a small screen cannot fit it; every button is non-focusable so the scan box keeps the keyboard. -->
-    <ScrollViewer Grid.Column="1" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel>
-        <Border Style="{StaticResource Card}" Margin="4,0" Padding="20,14">
+    <!-- The right column never scrolls: the button pad takes the height that is left (each button between 40 and 60 high) and the
+         window scales down as a whole below 1280 x 720 (MainWindow.Fit). Every button is non-focusable so the scan box keeps the keyboard. -->
+    <Grid Grid.Column="1">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <!-- The pad takes nearly all the height left, up to 380; any more goes to the empty last row, so the buttons stay together. -->
+          <RowDefinition Height="12*" MaxHeight="380" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Style="{StaticResource Card}" Margin="4,0" Padding="20,10,20,10">
           <StackPanel>
+            <!-- The bill's customer: Walk-in (the counter's default) until one is chosen (F1) or the app's member card is scanned. -->
+            <DockPanel Margin="0,0,0,6">
+              <Button DockPanel.Dock="Right" Focusable="False" Style="{StaticResource SecondaryButton}" Height="34" MinHeight="34" FontSize="13"
+                      Padding="10,0" local:ButtonIcon.Glyph="&#xE77B;" local:ButtonIcon.Size="14" Content="F1" ToolTip="Customer (F1): find a customer"
+                      Command="{Binding CustomerCommand}" />
+              <Button DockPanel.Dock="Right" Focusable="False" Style="{StaticResource DangerIconButton}" Content="&#xE711;" Width="34" Height="34" MinHeight="34"
+                      Margin="0,0,6,0" ToolTip="Take the customer off the bill" Command="{Binding DetachCustomerCommand}"
+                      Visibility="{Binding HasCustomer, Converter={StaticResource BoolToVisibility}}" />
+              <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" ToolTip="{Binding CustomerLabel}">
+                <Run Text="&#xE77B;" FontFamily="{StaticResource IconFont}" Foreground="{StaticResource Accent}" /><Run Text="  " /><Run Text="{Binding CustomerLabel, Mode=OneWay}" />
+              </TextBlock>
+            </DockPanel>
             <DockPanel><TextBlock Foreground="{StaticResource Muted}"><Run Text="Subtotal" /><Run Text="{Binding ItemCount, Mode=OneWay, StringFormat='  ({0} lines)'}" FontSize="12" /></TextBlock><TextBlock Text="{Binding Subtotal}" HorizontalAlignment="Right" Style="{StaticResource Money}" /></DockPanel>
             <DockPanel Margin="0,2,0,0"><TextBlock Text="Offers &amp; discounts" Foreground="{StaticResource Warn}" /><TextBlock Text="{Binding Discount}" HorizontalAlignment="Right" Foreground="{StaticResource Warn}" Style="{StaticResource Money}" /></DockPanel>
             <DockPanel Margin="0,2,0,0"><TextBlock Text="VAT 5% (included)" Foreground="{StaticResource Muted}" /><TextBlock Text="{Binding Vat}" HorizontalAlignment="Right" Style="{StaticResource Money}" /></DockPanel>
             <Separator />
             <DockPanel>
               <TextBlock Text="TOTAL AED" FontWeight="Bold" VerticalAlignment="Bottom" Margin="0,0,0,9" />
-              <TextBlock Text="{Binding Total}" HorizontalAlignment="Right" FontSize="40" FontWeight="Bold" Style="{StaticResource Money}" />
+              <TextBlock Text="{Binding Total}" HorizontalAlignment="Right" FontSize="36" FontWeight="Bold" Style="{StaticResource Money}" />
             </DockPanel>
           </StackPanel>
         </Border>
-        <Button Focusable="False" Style="{StaticResource PrimaryButton}" Height="80" Margin="4,12,4,4" Command="{Binding PayCashCommand}">
+        <Button Grid.Row="1" Focusable="False" Style="{StaticResource PrimaryButton}" Height="60" Margin="4,8,4,4" Command="{Binding PayCashCommand}">
           <StackPanel Orientation="Horizontal">
             <Path Data="{StaticResource CashGeometry}" Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                   Width="30" Height="21" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,12,0" />
             <TextBlock Text="PAY CASH  (F12)" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Grid Margin="0,4,0,0">
+        <Grid Grid.Row="2" Margin="0,4,0,0">
           <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
           <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
           <Grid.Resources>
             <Style TargetType="Button" x:Key="PadButton" BasedOn="{StaticResource KeyButton}">
               <Setter Property="Focusable" Value="False" />
-              <Setter Property="MinHeight" Value="52" />
-              <Setter Property="Height" Value="52" />
+              <Setter Property="MinHeight" Value="40" />
               <Setter Property="FontSize" Value="16" />
               <Setter Property="HorizontalContentAlignment" Value="Left" />
               <Setter Property="Padding" Value="14,0" />
@@ -165,7 +186,7 @@
             </StackPanel>
           </Button>
           <Button Grid.Row="3" Grid.Column="0" Style="{StaticResource PadButton}" local:ButtonIcon.Glyph="&#xE7A7;" Content="Return (F6)" Command="{Binding ReturnCommand}" />
-          <Button Grid.Row="3" Grid.Column="1" Focusable="False" Style="{StaticResource DangerButton}" MinHeight="52" Height="52" FontSize="16"
+          <Button Grid.Row="3" Grid.Column="1" Focusable="False" Style="{StaticResource DangerButton}" MinHeight="40" FontSize="16"
                   HorizontalContentAlignment="Left" Padding="14,0" local:ButtonIcon.Glyph="&#xE74D;"
                   Content="Void bill (F8)" Command="{Binding VoidBillCommand}" />
           <Button Grid.Row="4" Grid.Column="0" Style="{StaticResource PadButton}" local:ButtonIcon.Glyph="&#xE806;" Content="Delivery (F9)" Command="{Binding MakeDeliveryCommand}" />
@@ -183,15 +204,15 @@
         </Grid>
         <!-- Update prices: fetches prices changed in ERPNext now and re-prices the open bill (they also arrive by themselves
              every ~15 s). -->
-        <Button Focusable="False" Style="{StaticResource SecondaryButton}" Height="48" Margin="4,4,4,0" FontSize="15" FontWeight="SemiBold"
+        <Button Grid.Row="3" Focusable="False" Style="{StaticResource SecondaryButton}" Height="42" MinHeight="42" Margin="4,4,4,0" FontSize="15" FontWeight="SemiBold"
                 local:ButtonIcon.Glyph="&#xE72C;" Content="Update prices (F10)" Command="{Binding UpdatePricesCommand}"
                 ToolTip="Fetch the prices changed in ERPNext now (they also arrive by themselves within about 15 seconds)" />
-        <UniformGrid Columns="4" Margin="0,4,0,0">
+        <UniformGrid Grid.Row="4" Columns="4" Margin="0,4,0,0">
           <UniformGrid.Resources>
             <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
               <Setter Property="Focusable" Value="False" />
-              <Setter Property="MinHeight" Value="48" />
-              <Setter Property="Height" Value="48" />
+              <Setter Property="MinHeight" Value="44" />
+              <Setter Property="Height" Value="44" />
               <Setter Property="FontSize" Value="13" />
               <Setter Property="Padding" Value="4,0" />
               <Setter Property="Foreground" Value="{StaticResource Muted}" />
@@ -210,7 +231,6 @@
           <Button Content="Log out" local:ButtonIcon.Glyph="&#xE748;" Command="{Binding LogOutCommand}" />
           <Button Content="Close shift" local:ButtonIcon.Glyph="&#xE72E;" Command="{Binding CloseShiftCommand}" />
         </UniformGrid>
-      </StackPanel>
-    </ScrollViewer>
+    </Grid>
   </Grid>
 </UserControl>

@@ -17,7 +17,10 @@
     <DataTemplate DataType="{x:Type vm:DeliveriesViewModel}"><views:DeliveriesView /></DataTemplate>
     <DataTemplate DataType="{x:Type vm:UploadProblemsViewModel}"><views:UploadProblemsView /></DataTemplate>
   </Window.Resources>
-  <DockPanel>
+  <!-- FitHost: the whole screen scales down evenly when the window is smaller than the layout needs (MainWindow.Fit), so no
+       screen ever needs scrolling or cuts anything off; on bigger screens it keeps its normal size and the bill gets the room. -->
+  <Grid x:Name="FitHost">
+  <DockPanel x:Name="FitRoot">
     <!-- Header: shop and till on the left; cashier, sync state and clock on the right. -->
     <Border DockPanel.Dock="Top" Background="{StaticResource Ink}" Height="56" Padding="20,0">
       <DockPanel LastChildFill="False">
@@ -30,6 +33,12 @@
             <!-- "Till 2 · Counter 1" while a shift is open. -->
             <TextBlock Text="{Binding TillHeader}" Foreground="{StaticResource OnInkMuted}" FontSize="14" />
           </Border>
+        </StackPanel>
+        <!-- The clock is docked first, so it always shows; on a narrow screen the sync text is shortened instead. -->
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock Text="&#xE823;" Style="{StaticResource Icon}" FontSize="16" Foreground="{StaticResource OnInkMuted}" Margin="0,0,8,0" />
+          <TextBlock Text="{Binding Clock}" Foreground="White" FontSize="17" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
+                     VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
           <!-- A Dev build (uploads go to the dev ERPNext, data in C:\ProgramData\TillPOS-Dev): purple "DEV". -->
@@ -67,7 +76,7 @@
             </TextBlock>
           </Border>
           <TextBlock Text="&#xE77B;" Style="{StaticResource Icon}" FontSize="16" Foreground="{StaticResource OnInkMuted}" Margin="0,0,8,0" />
-          <TextBlock Foreground="White" VerticalAlignment="Center" Margin="0,0,20,0">
+          <TextBlock Foreground="White" VerticalAlignment="Center" Margin="0,0,20,0" MaxWidth="200" TextTrimming="CharacterEllipsis">
             <Run Text="Cashier " Foreground="{StaticResource OnInkMuted}" /><Run Text="{Binding Session.Cashier.Name, Mode=OneWay}" FontWeight="SemiBold" />
           </TextBlock>
           <!-- The sync pill: click it on any screen for the Sync status window (read-only, no PIN). Not focusable, so a scan's
@@ -96,20 +105,20 @@
                   </Style>
                 </TextBlock.Style>
               </TextBlock>
-              <TextBlock Text="{Binding SyncStatus}" Foreground="White" VerticalAlignment="Center" ToolTip="{Binding SyncNotes}" />
+              <TextBlock Text="{Binding SyncStatus}" Foreground="White" VerticalAlignment="Center" ToolTip="{Binding SyncNotes}"
+                         MaxWidth="190" TextTrimming="CharacterEllipsis" />
               <!-- "N uploaded today · N waiting · M failed"; the tooltip lists what the last upload run reported. -->
-              <TextBlock Foreground="{StaticResource OnInkMuted}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="{Binding UploadProblemsText}">
+              <TextBlock Foreground="{StaticResource OnInkMuted}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="{Binding UploadProblemsText}"
+                         MaxWidth="170" TextTrimming="CharacterEllipsis">
                 <Run Text="· " /><Run Text="{Binding UploadCountsText, Mode=OneWay}" />
               </TextBlock>
             </StackPanel>
           </Button>
-          <TextBlock Text="&#xE823;" Style="{StaticResource Icon}" FontSize="16" Foreground="{StaticResource OnInkMuted}" Margin="0,0,8,0" />
-          <TextBlock Text="{Binding Clock}" Foreground="White" FontSize="17" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
-                     VerticalAlignment="Center" />
         </StackPanel>
       </DockPanel>
     </Border>
     <!-- Not a tab stop: the keyboard belongs to the boxes of the screen shown, never to this host. -->
     <ContentControl Content="{Binding Current}" Margin="16" Focusable="False" IsTabStop="False" />
   </DockPanel>
+  </Grid>
 </Window>

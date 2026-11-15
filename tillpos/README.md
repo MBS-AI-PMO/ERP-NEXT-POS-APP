@@ -198,6 +198,8 @@ View models are in `src/TillPOS.Presentation`, views in `src/TillPOS.App/Views` 
 | Close shift: blind count, supervisor PIN, end-of-shift report | `CloseShiftViewModel` | `CloseShiftView` | `ShiftCalculator`, `ShiftReport` (sales, payments, departments, cashiers, holds and voids), `Departments`, `ShiftReportRenderer` |
 | Day End (Z): closes any open shift, then one report over every shift since the last Day End, per till | `DayEndFlow` | `LoginView` | `DayEndReport`, `DayEndStore` |
 | Today's bills (Ctrl+B): view or reprint a copy of today's bills on this till | `TodaysBillsViewModel` | `TodaysBillsDialog` | `ReceiptStore.Since` |
+| Customer (F1): search by name, phone or member card (app barcode scan on the bill); customer on the bill, receipt and invoice; bills, paid and credit from ERPNext (this till's bills offline) | `CustomerViewModel` | `CustomerDialog` | `CustomerStore`, `CustomerHistoryReader` |
+| Every screen fits the window: below 1280 x 720 the whole window scales down evenly (no scrolling) | `MainWindow.Fit` | `MainWindow` | |
 | Supervisor PIN for protected actions | `SupervisorGate` | `Dialogs/PinDialog` | `Authenticator.Supervisor`, `ApprovalStore` |
 | Sync status (header pill) | `SyncStatusViewModel` | `Dialogs/SyncStatusDialog` | `Uploader` counts, last `PullReport` |
 | Upload problems: retry, mark handled, include | `UploadProblemsViewModel` | `UploadProblemsView` | `Uploader`, the stores' upload state |
@@ -252,6 +254,7 @@ One SQLite file per till: `C:\ProgramData\TillPOS\till.db` on a real till (your 
 | `approval_log` | Supervisor actions and their upload state | `ApprovalStore` |
 | `held_cart` | Held bills (F5) | `HeldCartStore` |
 | `shift_event` | Holds, recalls and reprints per shift, counted on the reports (1.2, reprints 1.4) | `ShiftStore.LogEvent` |
+| `customer` | ERPNext's customers (name, phone as national digits, loyalty member no, group), searched offline (1.5) | `CustomerFeed` → `CustomerStore` |
 | `day_end` | Day End (Z) reports as printed; `shift.day_end_id` says which report a shift is on (1.4; 0 = closed before 1.4) | `DayEndStore` |
 | `delivery` | Delivery bills not yet paid | `DeliveryStore` |
 | `remote_receipt` | Other tills' recent bills (for cross-till returns), read-only | `RecentInvoicesFeed` → `RemoteReceiptStore` |

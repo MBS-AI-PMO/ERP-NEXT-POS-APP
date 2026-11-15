@@ -172,6 +172,8 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
     /// <summary>The bill's customer (empty = the counter's default customer).</summary>
     public string CustomerName { get => customerName; private set => SetProperty(ref customerName, value); }
     public bool HasCustomer { get => hasCustomer; private set => SetProperty(ref hasCustomer, value); }
+    /// <summary>The customer's name, or "Walk-in customer" for the counter's default customer.</summary>
+    public string CustomerLabel => HasCustomer ? CustomerName : "Walk-in customer";
     private string customerName = "";
     private bool hasCustomer;
 
@@ -783,6 +785,7 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
         Total = Format.Money(totals.GrandTotal);
         CustomerName = Cart.Customer?.Name ?? "";
         HasCustomer = Cart.Customer is not null;
+        OnPropertyChanged(nameof(CustomerLabel));
     }
 
     /// <summary>F9: the bill as a delivery (not paid): saved on the till only, its slip printed, the screen cleared.</summary>

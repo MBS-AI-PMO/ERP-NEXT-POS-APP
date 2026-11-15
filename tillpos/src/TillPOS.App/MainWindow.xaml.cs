@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using TillPOS.Presentation;
 
@@ -26,6 +27,19 @@ public partial class MainWindow : Window
         clock.Tick += (_, _) => UpdateClock();
         clock.Start();
         Loaded += (_, _) => UpdateClock();
+        FitHost.SizeChanged += (_, _) => Fit();
+    }
+
+    /// <summary>The smallest area (device-independent pixels, header included) every screen is laid out for without scrolling.</summary>
+    public const double FitWidth = 1280, FitHeight = 720;
+
+    /// <summary>Below <see cref="FitWidth"/> x <see cref="FitHeight"/> everything is scaled down evenly to fit; above it, nothing is
+    /// scaled and the layouts stretch.</summary>
+    private void Fit()
+    {
+        var scale = Math.Min(1.0, Math.Min(FitHost.ActualWidth / FitWidth, FitHost.ActualHeight / FitHeight));
+        if (double.IsNaN(scale) || scale <= 0) return;
+        FitRoot.LayoutTransform = scale >= 1.0 ? Transform.Identity : new ScaleTransform(scale, scale);
     }
 
     private void UpdateClock()

@@ -50,6 +50,12 @@ EVERY DAY
 - F9 Delivery: prints a NOT PAID delivery invoice; take the payment later
   from "Deliveries" (or scan the slip).
 - Returns (F6), Hold/Recall (F5/F7), Void (F8, supervisor), Reprint (Ctrl+P).
+- Customer (F1): find a customer by name, phone number or member card (or
+  scan the barcode in the customer's Al Ain Market app on the bill). The
+  name shows on the screen and prints on the receipt, and the bill goes to
+  ERPNext for that customer. The Customer screen also shows what they have
+  bought: number of bills, total, paid and credit (unpaid), and recent bills.
+  Without a customer, bills stay on the Walk-In Customer as before.
 - Today's bills (Ctrl+B): find any of today's bills on this till by number
   or amount (or scan its barcode), view it, or reprint a copy for a customer.
   A copy is marked COPY, never opens the drawer, and is counted on the reports.
