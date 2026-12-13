@@ -28,6 +28,14 @@ public sealed class DeliveryStore(TillDb db, ReceiptStore receipts)
         return c.Query("SELECT json FROM delivery WHERE status = 'Open' ORDER BY created_at", r => Read(r.GetString(0)));
     }
 
+    /// <summary>Every delivery made before <paramref name="toExclusive"/>, whatever its status, oldest first.</summary>
+    public IReadOnlyList<Delivery> CreatedBefore(DateTimeOffset toExclusive)
+    {
+        using var c = db.Open();
+        return c.Query("SELECT json FROM delivery WHERE created_at < @to ORDER BY created_at, client_id",
+            r => Read(r.GetString(0)), ("@to", Utc(toExclusive)));
+    }
+
     /// <summary>Saves a changed open delivery; false when it is no longer open.</summary>
     public bool Update(Delivery d)
     {

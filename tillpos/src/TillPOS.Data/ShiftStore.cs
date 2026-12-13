@@ -72,6 +72,32 @@ public sealed class ShiftStore(TillDb db)
             ("@s", shiftClientId));
     }
 
+    /// <summary>Shifts opened before <paramref name="toExclusive"/> that were still open or closed at or after <paramref name="from"/>,
+    /// oldest first, each with its closing when it has one.</summary>
+    public IReadOnlyList<(ShiftOpening Opening, ShiftClosing? Closing)> ShiftsOverlapping(DateTimeOffset from, DateTimeOffset toExclusive)
+    {
+        using var c = db.Open();
+        return c.Query("""
+            SELECT opening_json, closing_json FROM shift
+            WHERE opened_at < @to AND (closed_at IS NULL OR closed_at >= @from) ORDER BY opened_at, client_id
+            """,
+            r => (JsonSerializer.Deserialize<ShiftOpening>(r.GetString(0))!,
+                  r.IsDBNull(1) ? null : JsonSerializer.Deserialize<ShiftClosing>(r.GetString(1))),
+            ("@from", from.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)),
+            ("@to", toExclusive.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>The holds and recalls from <paramref name="from"/> up to (not including) <paramref name="toExclusive"/>, oldest first.</summary>
+    public IReadOnlyList<ShiftEvent> EventsBetween(DateTimeOffset from, DateTimeOffset toExclusive)
+    {
+        using var c = db.Open();
+        return c.Query("SELECT shift_client_id, kind, cashier, at FROM shift_event WHERE at >= @from AND at < @to ORDER BY at, id",
+            r => new ShiftEvent(r.GetString(0), Enum.Parse<ShiftEventKind>(r.GetString(1)), r.GetString(2),
+                DateTimeOffset.Parse(r.GetString(3), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)),
+            ("@from", from.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)),
+            ("@to", toExclusive.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)));
+    }
+
     public (ShiftOpening Opening, ShiftClosing? Closing)? Get(string clientId)
     {
         using var c = db.Open();

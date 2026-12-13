@@ -52,6 +52,16 @@ public sealed class ApprovalStore(TillDb db)
             r => JsonSerializer.Deserialize<ApprovalRecord>(r.GetString(0), Json)!, ("@s", shiftClientId));
     }
 
+    /// <summary>The approvals given from <paramref name="from"/> up to (not including) <paramref name="toExclusive"/>, oldest first.</summary>
+    public IReadOnlyList<ApprovalRecord> Between(DateTimeOffset from, DateTimeOffset toExclusive)
+    {
+        using var c = db.Open();
+        return c.Query("SELECT json FROM approval_log WHERE at >= @from AND at < @to ORDER BY at, id",
+            r => JsonSerializer.Deserialize<ApprovalRecord>(r.GetString(0), Json)!,
+            ("@from", from.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)),
+            ("@to", toExclusive.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)));
+    }
+
     /// <summary>Approvals still to upload (pending or failed), oldest first.</summary>
     public IReadOnlyList<ApprovalOutboxEntry> Outbox()
     {

@@ -158,5 +158,10 @@ internal static class Migrations
             customer_group TEXT);
         CREATE INDEX ix_customer_member ON customer(member_no);
         """,
+        // Reports: the supervisor's Reports window searches bills and approvals by date.
+        """
+        CREATE INDEX IF NOT EXISTS ix_receipt_created ON receipt(created_at);
+        CREATE INDEX IF NOT EXISTS ix_approval_at ON approval_log(at);
+        """,
     ];
 }

@@ -95,6 +95,15 @@ public sealed class ReceiptStore(TillDb db) : IReceiptStore
             r => Deserialize(r.GetString(0)), ("@from", from.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)));
     }
 
+    /// <summary>This till's bills and returns made from <paramref name="from"/> up to (not including) <paramref name="toExclusive"/>, oldest first.</summary>
+    public IReadOnlyList<Receipt> Between(DateTimeOffset from, DateTimeOffset toExclusive)
+    {
+        using var c = db.Open();
+        return c.Query("SELECT json FROM receipt WHERE created_at >= @from AND created_at < @to ORDER BY created_at, client_id",
+            r => Deserialize(r.GetString(0)), ("@from", from.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)),
+            ("@to", toExclusive.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)));
+    }
+
     public int CountPending() => Count("Pending");
 
     public int CountFailed() => Count("Failed");
