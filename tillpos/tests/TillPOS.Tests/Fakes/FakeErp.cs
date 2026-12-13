@@ -192,12 +192,22 @@ public sealed class FakeErp : IErpClient, IErpWriter
         return (q.PageLength > 0 ? ordered.Take(q.PageLength) : ordered).Cast<object>().ToList();
     }
 
+    /// <summary>SQL LIKE with % (any text) and _ (one character), case-insensitive as MariaDB is.</summary>
+    private static bool Like(string text, string pattern) =>
+        System.Text.RegularExpressions.Regex.IsMatch(text,
+            "^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("%", ".*", StringComparison.Ordinal).Replace("_", ".", StringComparison.Ordinal) + "$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
+
     private static bool Match(object? actual, string op, object? expected) => op switch
     {
         ">=" => string.CompareOrdinal(actual?.ToString(), expected?.ToString()) >= 0,
         ">" => string.CompareOrdinal(actual?.ToString(), expected?.ToString()) > 0,
         "=" => Equals(actual?.ToString(), expected?.ToString()),
-        "in" => expected is IEnumerable<string> set && set.Contains(actual?.ToString()),
+        "in" => expected is IEnumerable<string> set ? set.Contains(actual?.ToString())
+            : expected is System.Collections.IEnumerable other && other.Cast<object?>().Any(x => Equals(x?.ToString(), actual?.ToString())),
+        "like" => actual?.ToString() is { } text && expected?.ToString() is { } pattern && Like(text, pattern),
+        "between" => expected is IEnumerable<string> { } range && range.ToArray() is [var lo, var hi]
+            && string.CompareOrdinal(actual?.ToString(), lo) >= 0 && string.CompareOrdinal(actual?.ToString(), hi) <= 0,
         _ => throw new NotSupportedException($"FakeErp does not support operator '{op}'."),
     };
 }
