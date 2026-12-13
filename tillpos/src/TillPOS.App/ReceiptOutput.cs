@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using TillPOS.Core.Sales;
 using TillPOS.Core.Shifts;
 using TillPOS.Data;
@@ -66,9 +66,19 @@ public sealed class ReceiptOutput(TillSettings settings, CatalogStore store) : I
         RawPrinter.Send(settings.PrinterName, ReceiptRenderer.DeliverySlipEscPosBytes(delivery, header, settings.PaperWidth, copy));
     }
 
-    // Placeholder until the report print is built (Task 5); nothing in the app calls it yet.
-    public void PrintReportSummary(string title, TillPOS.Core.Reports.ReportFilter filter, TillPOS.Core.Reports.ReportSummary summary, string printedBy) =>
-        throw new NotSupportedException("Report print: Task 5");
+    /// <summary>The Reports window's summary; with no printer it is written to "REPORT-{time}.txt" in the receipts folder.</summary>
+    public void PrintReportSummary(string title, TillPOS.Core.Reports.ReportFilter filter, TillPOS.Core.Reports.ReportSummary summary, string printedBy)
+    {
+        var header = Header();
+        var at = DateTimeOffset.Now;
+        if (string.IsNullOrWhiteSpace(settings.PrinterName))
+        {
+            File.WriteAllLines(Path.Combine(ReceiptsFolder(), $"REPORT-{at:yyyyMMddHHmmss}.txt"),
+                ReportSummaryRenderer.TextLines(title, filter, summary, printedBy, header, at, settings.PaperWidth));
+            return;
+        }
+        RawPrinter.Send(settings.PrinterName, ReportSummaryRenderer.EscPosBytes(title, filter, summary, printedBy, header, at, settings.PaperWidth));
+    }
 
     private string ReceiptsFolder()
     {
