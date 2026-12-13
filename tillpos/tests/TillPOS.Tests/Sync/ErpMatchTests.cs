@@ -86,6 +86,41 @@ public class ErpMatchTests
         Assert.Equal(-10m, row.Difference);
     }
 
+    [Fact]
+    public void Returns_net_into_the_day_and_are_never_not_consolidated()
+    {
+        Receipt Return(string id, decimal grand) => Bill(id, grand) with { Kind = ReceiptKind.Return };
+        var rows = ErpMatch.Compare([Bill("a", 10m), Return("r1", -4m), Return("r2", -3m)],
+            [Erp("a", 10m), Erp("r1", -4m, status: "Return", isReturn: true), Erp("r2", -3m, status: "Paid", isReturn: true)]);
+
+        var row = Assert.Single(rows);
+        Assert.Equal((3, 3m, 3, 3m, 0m), (row.TillBills, row.TillTotal, row.ErpBills, row.ErpTotal, row.Difference));
+        Assert.Equal(0, row.NotConsolidated);
+        Assert.Equal(0, row.ErpOnly);
+    }
+
+    [Fact]
+    public void Bills_are_placed_on_their_shop_time_day()
+    {
+        Receipt At(string id, DateTimeOffset when) => Bill(id, 10m) with { CreatedAt = when };
+        var early = new DateTimeOffset(2026, 11, 16, 1, 0, 0, Uae);   // 21:00 UTC on the 15th
+        var late = new DateTimeOffset(2026, 11, 15, 23, 30, 0, Uae);  // 19:30 UTC on the 15th
+        var rows = ErpMatch.Compare([At("e", early), At("l", late)], [Erp("e", 10m, day: 16), Erp("l", 10m, day: 15)]);
+
+        Assert.Equal([Day1, Day2], rows.Select(r => r.Day));
+        Assert.All(rows, r => Assert.Equal((1, 1, 0m), (r.TillBills, r.ErpBills, r.Difference)));
+    }
+
+    [Fact]
+    public void A_copy_posted_on_another_day_shows_on_both_days_without_a_flag()
+    {
+        var rows = ErpMatch.Compare([Bill("a", 10m)], [Erp("a", 10m, day: 16)]);
+
+        Assert.Equal(-10m, rows[0].Difference);
+        Assert.Equal(10m, rows[1].Difference);
+        Assert.All(rows, r => Assert.Equal((0, 0, 0), (r.NotInErp, r.ErpOnly, r.CancelledInErp)));
+    }
+
     private static void PosRows(FakeErp erp, int count, string till = Till)
     {
         for (var i = 0; i < count; i++)

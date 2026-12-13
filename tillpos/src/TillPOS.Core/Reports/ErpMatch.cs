@@ -11,7 +11,10 @@ public sealed record ErpBill(string ClientId, string Doctype, DateOnly PostingDa
 public sealed record MatchRow(DateOnly Day, int TillBills, decimal TillTotal, int ErpBills, decimal ErpTotal, int NotInErp,
     int NotConsolidated, int LostChange, int ErpOnly, int CancelledInErp, decimal Difference);
 
-/// <summary>Compares the till's own bills with what ERPNext holds for this till, day by day (read-only figures).</summary>
+/// <summary>Compares the till's own bills with what ERPNext holds for this till, day by day (read-only figures).
+/// A till bill is placed on its shop-time (UTC+4) day and an ERPNext bill on its PostingDate. When a bill's ERPNext copy has a
+/// different posting day (e.g. synced after midnight), the two days show opposite differences and no flag is raised: the bill
+/// is matched by client id, so it is not counted as missing or unknown. Returns are never "not consolidated".</summary>
 public static class ErpMatch
 {
     private const int Cancelled = 2;
@@ -38,7 +41,7 @@ public static class ErpMatch
                 else c.NotInErp++;
                 continue;
             }
-            if (copies.Any(x => x.Doctype == "POS Invoice" && x.Status == "Paid")) c.NotConsolidated++;
+            if (copies.Any(x => x.Doctype == "POS Invoice" && !x.IsReturn && x.Status == "Paid")) c.NotConsolidated++;
             if (bill.Change > 0m && copies.Any(x => x.ChangeAmount == 0m)) c.LostChange++;
         }
 
