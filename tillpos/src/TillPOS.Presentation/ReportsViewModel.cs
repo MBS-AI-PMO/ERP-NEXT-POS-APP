@@ -8,6 +8,9 @@ using TillPOS.Core.Security;
 
 namespace TillPOS.Presentation;
 
+/// <summary>A row of the Shifts tab: the shift as closed, and who closed it (name, else id; null when open or closed before 1.2.0).</summary>
+public sealed record ShiftLine(ShiftRow Row, string? ClosedBy);
+
 /// <summary>The Reports window (supervisor only): this till's own bills, read-only, filtered by period, cashier, counter and
 /// payment type. Every query runs in the background and a new filter cancels the load before it, so the sale screen never
 /// waits. Nothing here writes to a bill, a shift or ERPNext; the ERPNext match only reads, and only when asked.</summary>
@@ -65,7 +68,8 @@ public sealed class ReportsViewModel : ObservableObject
     private TypeRow? typeTotals;
     private IReadOnlyList<PeriodRow> periodRows = [];
     private IReadOnlyList<CashierRow> cashierRows = [];
-    private IReadOnlyList<ShiftRow> shiftRows = [];
+    private IReadOnlyList<ShiftLine> shiftRows = [];
+    private (DateOnly From, DateOnly To)? matchPeriod;
     private IReadOnlyList<ItemRow> itemRows = [];
     private IReadOnlyList<string> departmentNames = [];
     private IReadOnlyList<NamedTotal> departmentRows = [];
@@ -152,7 +156,8 @@ public sealed class ReportsViewModel : ObservableObject
 
     public IReadOnlyList<PeriodRow> PeriodRows { get => periodRows; private set => SetProperty(ref periodRows, value); }
     public IReadOnlyList<CashierRow> CashierRows { get => cashierRows; private set => SetProperty(ref cashierRows, value); }
-    public IReadOnlyList<ShiftRow> ShiftRows { get => shiftRows; private set => SetProperty(ref shiftRows, value); }
+    /// <summary>Every shift with a bill in the period (by the cashier, counter and period filters, not the payment filter).</summary>
+    public IReadOnlyList<ShiftLine> ShiftRows { get => shiftRows; private set => SetProperty(ref shiftRows, value); }
 
     /// <summary>The item movement, narrowed by <see cref="ItemSearch"/> and <see cref="Department"/>.</summary>
     public IReadOnlyList<ItemRow> ItemRows { get => itemRows; private set => SetProperty(ref itemRows, value); }
@@ -203,6 +208,11 @@ public sealed class ReportsViewModel : ObservableObject
         started = true;
         loadCts?.Cancel();
         loadCts = null;
+        // The ERPNext match belongs to the filter it was read for: a new load drops it (and any match still being read).
+        matchCts?.Cancel();
+        matchCts = null;
+        matchPeriod = null;
+        MatchRows = [];
         if (From > To)
         {
             IsLoading = false;
@@ -247,7 +257,7 @@ public sealed class ReportsViewModel : ObservableObject
 
     private sealed record Loaded(IReadOnlyList<string> Cashiers, IReadOnlyList<string> Counters, ReportSummary Summary,
         IReadOnlyList<TypeRow> TypeRows, IReadOnlyList<PeriodRow> PeriodRows, IReadOnlyList<CashierRow> CashierRows,
-        IReadOnlyList<ShiftRow> ShiftRows, IReadOnlyList<ItemRow> Items, IReadOnlyList<NamedTotal> Departments,
+        IReadOnlyList<ShiftLine> ShiftRows, IReadOnlyList<ItemRow> Items, IReadOnlyList<NamedTotal> Departments,
         IReadOnlyList<CreditCustomerRow> Credit, IReadOnlyList<ActivityRow> Activity);
 
     private static DateTimeOffset StartOf(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue), ShopOffset);
@@ -294,8 +304,15 @@ public sealed class ReportsViewModel : ObservableObject
         ct.ThrowIfCancellationRequested();
 
         // Shifts and Activity: the payment filter does not apply.
-        var shifts = SalesReports.Shifts(ctx.Shifts.ShiftsOverlapping(since, until), isCash, isCard)
-            .Where(s => (f.Cashier is null || s.OpenedBy == f.Cashier) && (f.Counter is null || s.Counter == f.Counter))
+        // Shifts: those with a bill kept by the period, cashier and counter filters (a shift that ran past midnight shows on the
+        // days it has bills; a cashier who billed in someone else's shift sees it).
+        var shiftIds = SalesReports.Apply(range, f with { Payment = PaymentFilter.All }, isCash, isCard)
+            .Select(r => r.ShiftClientId).ToHashSet(StringComparer.Ordinal);
+        var withBills = ctx.Shifts.ShiftsOverlapping(since, until).Where(s => shiftIds.Contains(s.Opening.ClientId)).ToList();
+        var shiftRows = SalesReports.Shifts(withBills, isCash, isCard);
+        var shifts = shiftRows.Select((row, i) => new ShiftLine(row, withBills[i].Closing is { } closing
+                ? (string.IsNullOrWhiteSpace(closing.ClosedByName) ? closing.ClosedBy : closing.ClosedByName)
+                : null))
             .ToList();
         var names = ctx.Authenticator.All().GroupBy(c => c.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Name, StringComparer.Ordinal);
         string Name(string id) => names.TryGetValue(id, out var n) && !string.IsNullOrWhiteSpace(n) ? n : id;
@@ -447,8 +464,9 @@ public sealed class ReportsViewModel : ObservableObject
                 var mine = ctx.Receipts.Between(StartOf(first), StartOf(last.AddDays(1)));
                 return ErpMatch.Compare(mine, erp);
             }, ct);
-            if (ct.IsCancellationRequested) return;
+            if (ct.IsCancellationRequested) return;      // the filter changed meanwhile: this result is for the old one
             MatchRows = rows;
+            matchPeriod = (first, last);
             Message = "";
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -456,7 +474,9 @@ public sealed class ReportsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            if (ct.IsCancellationRequested) return;
             MatchRows = [];
+            matchPeriod = null;
             Message = $"Cannot reach ERPNext ({ex.Message}). The other reports are this till's own and still work.";
         }
         finally
@@ -475,7 +495,7 @@ public sealed class ReportsViewModel : ObservableObject
             return;
         }
         var names = report == AllReports
-            ? ReportNames.Where(n => n != MatchReport || MatchRows.Count > 0).ToList()
+            ? ReportNames.Where(n => n != MatchReport || (MatchRows.Count > 0 && matchPeriod == (f.From, f.To))).ToList()
             : [report];
         var export = new ReportExport($"TILL{ctx.TillNumber.ToString(CultureInfo.InvariantCulture)}", report, f, names.Select(Sheet).ToList());
         try
@@ -556,10 +576,11 @@ public sealed class ReportsViewModel : ObservableObject
         CashierReport => (report, ["Cashier", "Bills", "Net", .. MoneyHeader],
             CashierRows.Select(r => (IReadOnlyList<object?>)[r.Cashier, r.Bills, r.Net, .. MoneyCells(r.Money)]).ToList()),
         ShiftsReport => (report,
-            ["Shift", "Counter", "Opened by", "Opened", "Closed", "Cash expected", "Cash counted", "Cash difference", "Card expected",
+            ["Shift", "Counter", "Opened by", "Opened", "Closed by", "Closed", "Cash expected", "Cash counted", "Cash difference", "Card expected",
                 "Card counted", "Card difference"],
-            ShiftRows.Select(r => (IReadOnlyList<object?>)[r.Shift, r.Counter, r.OpenedBy, Time(r.OpenedAt), r.ClosedAt is { } c ? Time(c) : "open",
-                r.CashExpected, r.CashCounted, r.CashDifference, r.CardExpected, r.CardCounted, r.CardDifference]).ToList()),
+            ShiftRows.Select(l => (l.Row, l.ClosedBy)).Select(x => (IReadOnlyList<object?>)[x.Row.Shift, x.Row.Counter, x.Row.OpenedBy,
+                Time(x.Row.OpenedAt), x.ClosedBy, x.Row.ClosedAt is { } c ? Time(c) : "open", x.Row.CashExpected,
+                x.Row.CashCounted, x.Row.CashDifference, x.Row.CardExpected, x.Row.CardCounted, x.Row.CardDifference]).ToList()),
         ItemReport => (report, ["Item code", "Item", "Department", "UOM", "Sold", "Returned", "Net quantity", "Amount"],
             ItemRows.Select(r => (IReadOnlyList<object?>)[r.ItemCode, r.ItemName, r.Department, r.Uom, r.Sold, r.Returned, r.Net, r.Amount]).ToList()),
         DepartmentReport => (report, ["Department", "Bills", "Amount"],

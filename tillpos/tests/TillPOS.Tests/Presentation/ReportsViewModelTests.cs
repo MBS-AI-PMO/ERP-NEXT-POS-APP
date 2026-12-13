@@ -1,6 +1,7 @@
 using TillPOS.Core.Reports;
 using TillPOS.Core.Sales;
 using TillPOS.Core.Security;
+using TillPOS.Core.Shifts;
 using TillPOS.Presentation;
 
 namespace TillPOS.Tests.Presentation;
@@ -20,8 +21,8 @@ public sealed class ReportsViewModelTests : IDisposable
 
     private static Receipt Bill(string id, decimal grand, ReceiptPayment[] payments, DateTimeOffset at, decimal change = 0m,
         bool credit = false, string cashier = "simran", string cashierName = "Simran", ReceiptKind kind = ReceiptKind.Sale,
-        string? customer = null, string item = "MILK", string? approvedBy = null) =>
-        new(id, kind, null, "S1", cashier, at,
+        string? customer = null, string item = "MILK", string? approvedBy = null, string shift = "S1") =>
+        new(id, kind, null, shift, cashier, at,
             [new ReceiptLine(1, item, item, null, "PCS", 1m, kind == ReceiptKind.Return ? -1m : 1m, Math.Abs(grand), Math.Abs(grand), grand, null, null, false, null)],
             grand, grand, 0m, grand, false, 0m, 0m, payments, change, 0m, approvedBy)
         {
@@ -403,6 +404,102 @@ public sealed class ReportsViewModelTests : IDisposable
         Assert.Single(f.Dialogs.Reports);
         var opened = Assert.Single(Approvals(f.Ctx), a => a.Action == ApprovalAction.ReportsOpened);
         Assert.Equal(("", ""), (opened.CashierId, opened.ShiftClientId));
+    }
+
+    private void Shift(string id, string openedBy, string openedByName, DateTimeOffset opened, DateTimeOffset? closed = null)
+    {
+        f.Ctx.Shifts.Open(new ShiftOpening(id, openedBy, PresentationFixture.CounterTwo.PosProfile, opened, [new ReceiptPayment(Cash, 100m)])
+        {
+            CounterName = "Counter 2",
+            CashierName = openedByName,
+        });
+        if (closed is { } at)
+            f.Ctx.Shifts.Close(new ShiftClosing(id, at, [new ShiftModeSummary(Cash, 100m, 110m, 110m, 0m)], 1, 0, 10m, 10m, 0m)
+            {
+                ClosedBy = "sup",
+                ClosedByName = "Supervisor",
+            });
+    }
+
+    /// <summary>A night shift 23:00–01:00 billed before midnight; a day shift opened by Simran in which Ali also billed; an empty
+    /// shift still open.</summary>
+    private void ThreeShifts()
+    {
+        Shift("S-NIGHT", "simran", "Simran", At(10, 5, 23), At(10, 6, 1));
+        f.Ctx.Receipts.Save(Bill("N1", 10m, [new ReceiptPayment(Cash, 10m)], At(10, 5, 23).AddMinutes(30), shift: "S-NIGHT"));
+        Shift("S-DAY", "simran", "Simran", At(10, 6, 8), At(10, 6, 16));
+        f.Ctx.Receipts.Save(Bill("D1", 5m, [new ReceiptPayment(Cash, 5m)], At(10, 6, 9), shift: "S-DAY"));
+        f.Ctx.Receipts.Save(Bill("D2", 7m, [new ReceiptPayment(Cash, 7m)], At(10, 6, 10), cashier: "ali", cashierName: "Ali", shift: "S-DAY"));
+        Shift("S-EMPTY", "simran", "Simran", At(10, 6, 18));
+    }
+
+    [Fact]
+    public async Task Shifts_are_those_with_a_bill_in_the_period_and_show_who_closed_them()
+    {
+        ThreeShifts();
+        var vm = NewVm();
+        vm.From = vm.To = new DateOnly(2026, 10, 6);
+        await Load(vm);
+        var day = Assert.Single(vm.ShiftRows);                          // not the night shift (its bills are on the 5th), not the empty one
+        Assert.Equal(("S-DAY", "Simran", "Supervisor"), (day.Row.Shift, day.Row.OpenedBy, day.ClosedBy));
+
+        vm.From = vm.To = new DateOnly(2026, 10, 5);
+        await vm.LoadTask;
+        Assert.Equal("S-NIGHT", Assert.Single(vm.ShiftRows).Row.Shift);  // it crossed midnight, but only has bills on the 5th
+
+        vm.To = new DateOnly(2026, 10, 6);
+        await vm.LoadTask;
+        Assert.Equal(["S-NIGHT", "S-DAY"], vm.ShiftRows.Select(s => s.Row.Shift));
+        vm.SelectedReport = "Shifts";
+        await vm.ExportCommand.ExecuteAsync(null);
+        var sheet = Assert.Single(exporter.Saved[0].Export.Sheets);
+        Assert.Equal("Supervisor", sheet.Rows[0][sheet.Header.ToList().IndexOf("Closed by")]);
+    }
+
+    [Fact]
+    public async Task A_cashier_who_billed_in_another_cashiers_shift_sees_that_shift()
+    {
+        ThreeShifts();
+        var vm = NewVm();
+        vm.From = vm.To = new DateOnly(2026, 10, 6);
+        vm.Cashier = "Ali";
+        await Load(vm);
+        Assert.Equal("S-DAY", Assert.Single(vm.ShiftRows).Row.Shift);    // opened by Simran
+        Assert.Null(new[] { "S-EMPTY" }.FirstOrDefault(id => vm.ShiftRows.Any(s => s.Row.Shift == id)));
+    }
+
+    [Fact]
+    public async Task The_match_belongs_to_its_period()
+    {
+        var answers = new Queue<TaskCompletionSource<IReadOnlyList<ErpBill>>>();
+        var ctx = f.Ctx with { ErpMatch = (_, _, _, _) => answers.Dequeue().Task };
+        ctx.Receipts.Save(Bill("B1", 10m, [new ReceiptPayment(Cash, 10m)], At(10, 7, 9)));
+        var vm = NewVm(ctx);
+        await Load(vm);
+
+        var ready = new TaskCompletionSource<IReadOnlyList<ErpBill>>();
+        ready.SetResult([new ErpBill("B1", "POS Invoice", new DateOnly(2026, 10, 7), 1, 10m, "Consolidated", false, 0m)]);
+        answers.Enqueue(ready);
+        await vm.LoadMatchCommand.ExecuteAsync(null);
+        Assert.Single(vm.MatchRows);
+        await vm.ExportAllCommand.ExecuteAsync(null);
+        Assert.Contains("ERPNext match", exporter.Saved[^1].Export.Sheets.Select(s => s.Sheet));
+
+        vm.From = new DateOnly(2026, 10, 1);                              // a new period: the old match is dropped
+        await vm.LoadTask;
+        Assert.Empty(vm.MatchRows);
+        await vm.ExportAllCommand.ExecuteAsync(null);
+        Assert.DoesNotContain("ERPNext match", exporter.Saved[^1].Export.Sheets.Select(s => s.Sheet));
+
+        var late = new TaskCompletionSource<IReadOnlyList<ErpBill>>();
+        answers.Enqueue(late);
+        var reading = vm.LoadMatchCommand.ExecuteAsync(null);
+        vm.To = new DateOnly(2026, 10, 6);                                // changed while ERPNext was being read
+        late.SetResult([new ErpBill("B1", "POS Invoice", new DateOnly(2026, 10, 7), 1, 10m, "Consolidated", false, 0m)]);
+        await reading;
+        await vm.LoadTask;
+        Assert.Empty(vm.MatchRows);                                       // the late answer for the old period is discarded
+        Assert.DoesNotContain("Cannot reach", vm.Message);
     }
 
     private sealed class FakeExporter : IReportExporter
