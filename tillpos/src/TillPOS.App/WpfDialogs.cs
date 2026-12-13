@@ -66,6 +66,11 @@ public sealed class WpfDialogs(
 
     public void ShowTodaysBills(TodaysBillsViewModel vm) => new TodaysBillsDialog(vm) { Owner = owner }.ShowDialog();
 
+    // Placeholders until the Reports window is built (Task 6); nothing in the app calls them yet.
+    public void ShowReports(ReportsViewModel vm) => throw new NotSupportedException("Reports window: Task 6");
+
+    public void OpenFolder(string folder) => throw new NotSupportedException("Reports window: Task 6");
+
     public TillPOS.Core.Customers.TillCustomer? ShowCustomer(CustomerViewModel vm)
     {
         var dialog = new CustomerDialog(vm) { Owner = owner };

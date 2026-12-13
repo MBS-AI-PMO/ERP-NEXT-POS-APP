@@ -52,6 +52,12 @@ public interface IDialogs
 
     /// <summary>Customer search (modal). Returns the customer to put on the bill, or null when closed without choosing.</summary>
     TillPOS.Core.Customers.TillCustomer? ShowCustomer(CustomerViewModel vm);
+
+    /// <summary>Shows the Reports window (non-modal, one at a time), so selling goes on while it is open.</summary>
+    void ShowReports(ReportsViewModel vm);
+
+    /// <summary>Opens a folder in Windows Explorer (the Reports window's "Open folder"), creating it when needed.</summary>
+    void OpenFolder(string folder);
 }
 
 /// <summary>The outcome of fetching changed prices: Online = ERPNext answered; ChangedPrices = price rows that changed;
@@ -82,6 +88,10 @@ public interface IReceiptOutput
 
     /// <summary>Prints a delivery's NOT PAID slip (<paramref name="copy"/>: a reprint); never opens the drawer; throws if the printer fails.</summary>
     void PrintDelivery(Delivery delivery, bool copy);
+
+    /// <summary>Prints the Reports window's Summary for its filters, like the Z report; never opens the drawer; throws if the
+    /// printer fails.</summary>
+    void PrintReportSummary(string title, TillPOS.Core.Reports.ReportFilter filter, TillPOS.Core.Reports.ReportSummary summary, string printedBy);
 }
 
 /// <summary>Everything the view models need from the rest of the till, assembled once by the app.</summary>
@@ -137,6 +147,13 @@ public sealed record TillContext(
     /// <summary>Checks a credit sale against the customer's credit limit in ERPNext (customer id, bill total); null = no ERPNext,
     /// so credit sales are refused.</summary>
     public Func<string, decimal, CancellationToken, Task<TillPOS.Sync.Customers.CreditDecision>>? CreditCheck { get; init; }
+
+    /// <summary>Reads the invoices ERPNext holds for this till (till id such as "TILL2", from, to) for the Reports window's
+    /// ERPNext match, read-only; null = no ERPNext (the match tab says it is not available).</summary>
+    public Func<string, DateOnly, DateOnly, CancellationToken, Task<IReadOnlyList<TillPOS.Core.Reports.ErpBill>>>? ErpMatch { get; init; }
+
+    /// <summary>Writes the Reports window's Excel files; null = export is not available.</summary>
+    public TillPOS.Core.Reports.IReportExporter? ReportExporter { get; init; }
 
     /// <summary>How long a credit sale waits for ERPNext's credit check before it is refused (offline).</summary>
     public TimeSpan CreditCheckTimeout { get; init; } = TimeSpan.FromSeconds(8);

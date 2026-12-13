@@ -122,6 +122,12 @@ public sealed class FakeDialogs : IDialogs
         return OnPriceCheck(vm);
     }
 
+    /// <summary>The Reports windows shown, in order; the folders opened.</summary>
+    public List<ReportsViewModel> Reports { get; } = [];
+    public List<string> OpenedFolders { get; } = [];
+    public void ShowReports(ReportsViewModel vm) => Reports.Add(vm);
+    public void OpenFolder(string folder) => OpenedFolders.Add(folder);
+
     public string? ShowHeldBills(HeldBillsViewModel vm)
     {
         HeldBillsRequests++;
@@ -181,5 +187,13 @@ public sealed class FakeOutput : IReceiptOutput
         OnPrint?.Invoke();
         if (Fail) throw new InvalidOperationException("Printer offline");
         Deliveries.Add((delivery, copy));
+    }
+
+    public List<(string Title, TillPOS.Core.Reports.ReportFilter Filter, TillPOS.Core.Reports.ReportSummary Summary, string PrintedBy)> ReportSummaries { get; } = [];
+
+    public void PrintReportSummary(string title, TillPOS.Core.Reports.ReportFilter filter, TillPOS.Core.Reports.ReportSummary summary, string printedBy)
+    {
+        if (Fail) throw new InvalidOperationException("Printer offline");
+        ReportSummaries.Add((title, filter, summary, printedBy));
     }
 }

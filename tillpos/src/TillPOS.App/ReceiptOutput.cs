@@ -66,6 +66,10 @@ public sealed class ReceiptOutput(TillSettings settings, CatalogStore store) : I
         RawPrinter.Send(settings.PrinterName, ReceiptRenderer.DeliverySlipEscPosBytes(delivery, header, settings.PaperWidth, copy));
     }
 
+    // Placeholder until the report print is built (Task 5); nothing in the app calls it yet.
+    public void PrintReportSummary(string title, TillPOS.Core.Reports.ReportFilter filter, TillPOS.Core.Reports.ReportSummary summary, string printedBy) =>
+        throw new NotSupportedException("Report print: Task 5");
+
     private string ReceiptsFolder()
     {
         var folder = Path.Combine(Path.GetDirectoryName(settings.DbPath)!, "receipts");

@@ -8,7 +8,7 @@ public sealed class ApprovalRequiredException(string reason) : Exception(reason)
 
 public enum ApprovalAction { LineVoid, BillVoid, ReturnWithoutReceipt, ReturnOverLimit, NoSaleDrawerOpen, FailedSupervisorPin, SettingsChange, HeldBillDelete, ShiftVariance, ShiftCount,
     ReturnOldReceipt, UploadModeChange, UploadIncludeHistory, UploadRetry, UploadMarkHandled, UploadUnhandle,
-    ReturnCrossTillOffline, ShiftClose, DeliveryChange, DeliveryCancel, CreditSale }
+    ReturnCrossTillOffline, ShiftClose, DeliveryChange, DeliveryCancel, CreditSale, ReportsOpened }
 
 public sealed record Cashier(string Id, string Name, string? User, string PinHash, bool IsSupervisor, bool Enabled);
 
@@ -74,4 +74,7 @@ public sealed class Authenticator(Func<IReadOnlyList<Cashier>> cashiers)
     }
 
     public Cashier? Supervisor(string pin) => Login(pin) is { IsSupervisor: true } supervisor ? supervisor : null;
+
+    /// <summary>Every cashier the till knows (enabled or not), e.g. to show names for the ids in the approval log.</summary>
+    public IReadOnlyList<Cashier> All() => cashiers();
 }

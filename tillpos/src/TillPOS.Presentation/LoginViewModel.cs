@@ -29,6 +29,7 @@ public sealed class LoginViewModel : ObservableObject
         SettingsCommand = new AsyncRelayCommand(OpenSettingsAsync);
         UploadProblemsCommand = new AsyncRelayCommand(OpenUploadProblemsAsync);
         DayEndCommand = new AsyncRelayCommand(RunDayEndAsync);
+        ReportsCommand = new AsyncRelayCommand(OpenReportsAsync);
         RefreshUploadProblems();
         ShiftInfo = OpenShiftInfo();
     }
@@ -46,6 +47,10 @@ public sealed class LoginViewModel : ObservableObject
 
     /// <summary>Day End (supervisor): closes any open shift on this till, then prints the Z report over all shifts since the last one.</summary>
     public AsyncRelayCommand DayEndCommand { get; }
+
+    /// <summary>Reports (supervisor): this till's own sales, read-only, in a separate window. Nobody is logged in here, so the
+    /// opening is logged without a cashier or shift.</summary>
+    public AsyncRelayCommand ReportsCommand { get; }
 
     /// <summary>How many documents need a look on the Upload problems screen (failed + excluded).</summary>
     public int UploadProblemsCount { get => uploadProblemsCount; private set => SetProperty(ref uploadProblemsCount, value); }
@@ -90,6 +95,12 @@ public sealed class LoginViewModel : ObservableObject
     {
         Pin = "";
         return new DayEndFlow(ctx, session, () => new LoginViewModel(ctx, session, newSale)).RunAsync();
+    }
+
+    private Task OpenReportsAsync()
+    {
+        Pin = "";
+        return ReportsViewModel.OpenAsync(ctx, new SessionState());
     }
 
     private async Task OpenUploadProblemsAsync()

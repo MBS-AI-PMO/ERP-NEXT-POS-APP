@@ -104,6 +104,15 @@ public sealed class ReceiptStore(TillDb db) : IReceiptStore
             ("@to", toExclusive.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)));
     }
 
+    /// <summary>When this till's first bill or return was made; null when it has none (the reports' "Since the start").</summary>
+    public DateTimeOffset? FirstCreatedAt()
+    {
+        using var c = db.Open();
+        return c.Scalar(null, "SELECT MIN(created_at) FROM receipt") is string at
+            ? DateTimeOffset.Parse(at, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+            : null;
+    }
+
     public int CountPending() => Count("Pending");
 
     public int CountFailed() => Count("Failed");

@@ -108,6 +108,7 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
         UpdatePricesCommand = new AsyncRelayCommand(UpdatePricesAsync);
         MakeDeliveryCommand = new RelayCommand(MakeDelivery);
         OpenDeliveriesCommand = new RelayCommand(() => OpenDeliveries());
+        ReportsCommand = new AsyncRelayCommand(() => ReportsViewModel.OpenAsync(ctx, session));
 
         RestoreAutosave();
         Refresh();
@@ -133,6 +134,9 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
     public int DeliveryCount { get => deliveryCount; private set => SetProperty(ref deliveryCount, value); }
     public RelayCommand MakeDeliveryCommand { get; }
     public RelayCommand OpenDeliveriesCommand { get; }
+
+    /// <summary>Reports (supervisor PIN each time): opens the separate Reports window; the bill on screen is not touched.</summary>
+    public AsyncRelayCommand ReportsCommand { get; }
     /// <summary>Bills on hold (for the "Recall (n)" badge).</summary>
     public int HeldCount { get => heldCount; private set => SetProperty(ref heldCount, value); }
 
