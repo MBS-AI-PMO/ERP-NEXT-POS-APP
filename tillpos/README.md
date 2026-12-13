@@ -194,7 +194,7 @@ View models are in `src/TillPOS.Presentation`, views in `src/TillPOS.App/Views` 
 | Sale: scan, search (F2), qty (F3), price check (F4), hold/recall (F5/F7), void (F8), delivery (F9), update prices (F10) | `SaleViewModel` (+ `PriceCheckViewModel`, `HeldBillsViewModel`) | `SaleView` (keys F2/F10/Del/Esc in `SaleView.xaml.cs`) | Core `Cart`, `SaleContext`, `ScanBuffer`, `ScaleLabel` (weighed-item barcodes) |
 | Payment: cash F12, card F11, split | `PaymentViewModel` | `PaymentView` | `PaymentCalculator`, `SaleRecorder`, `ReceiptOutput` |
 | Returns (F6), with or without receipt, also other tills' bills | `ReturnViewModel` | `ReturnView` | `ReturnBuilder`, `RemoteReceiptStore`, `RemoteReturnsCheck` |
-| Deliveries: unpaid delivery bills, paid later | `DeliveriesViewModel` | `DeliveriesView` | `DeliveryStore`, Core `Delivery` |
+| Deliveries: unpaid delivery bills, paid later; before payment items can be added (scan, or F2 price check) and reduced / removed (supervisor); scanner bursts on this screen are routed by `MainWindow` | `DeliveriesViewModel` | `DeliveriesView` | `DeliveryStore`, Core `Delivery` |
 | Close shift: blind count, supervisor PIN, end-of-shift report | `CloseShiftViewModel` | `CloseShiftView` | `ShiftCalculator`, `ShiftReport` (sales, payments, departments, cashiers, holds and voids), `Departments`, `ShiftReportRenderer` |
 | Day End (Z): closes any open shift, then one report over every shift since the last Day End, per till | `DayEndFlow` | `LoginView` | `DayEndReport`, `DayEndStore` |
 | Today's bills (Ctrl+B): view or reprint a copy of today's bills on this till | `TodaysBillsViewModel` | `TodaysBillsDialog` | `ReceiptStore.Since` |

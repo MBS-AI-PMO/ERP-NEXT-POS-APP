@@ -6,6 +6,7 @@
     <KeyBinding Key="Escape" Command="{Binding BackCommand}" />
     <KeyBinding Key="F12" Command="{Binding PayCashCommand}" />
     <KeyBinding Key="F11" Command="{Binding PayCardCommand}" />
+    <KeyBinding Key="F2" Command="{Binding AddItemCommand}" />
   </UserControl.InputBindings>
   <Grid MaxWidth="1480">
     <Grid.ColumnDefinitions><ColumnDefinition Width="460" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -13,7 +14,12 @@
     <Border Style="{StaticResource Card}" Margin="0,0,16,0" Padding="12,10">
       <DockPanel>
         <TextBox x:Name="ScanBox" DockPanel.Dock="Top" Style="{StaticResource ScanTextBox}" Margin="0,0,0,8"
-                 local:Placeholder.Text="Scan a delivery slip or type its number" />
+                 local:Placeholder.Text="Scan a delivery slip, or an item to add to the open delivery"
+                 Text="{Binding ScanText, UpdateSourceTrigger=PropertyChanged}">
+          <TextBox.InputBindings>
+            <KeyBinding Key="Enter" Command="{Binding ScanEnteredCommand}" />
+          </TextBox.InputBindings>
+        </TextBox>
         <TextBlock DockPanel.Dock="Top" Text="DELIVERIES NOT PAID YET" Style="{StaticResource SectionTitle}" Margin="4,0,0,6" />
         <Button DockPanel.Dock="Bottom" Focusable="False" Style="{StaticResource KeyButton}" Height="56" Margin="0,8,0,0"
                 local:ButtonIcon.Glyph="&#xE72B;" Content="Back to the sale (Esc)" Command="{Binding BackCommand}" />
@@ -85,6 +91,13 @@
         </UniformGrid>
       </StackPanel>
       <Border Style="{StaticResource Card}" Margin="0,8,0,0" Padding="16,8">
+        <DockPanel>
+        <!-- Items can be added (scan, or F2 search) before the delivery is paid; less / remove need a supervisor. -->
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+          <Button DockPanel.Dock="Right" Focusable="False" Style="{StaticResource SecondaryButton}" Height="44" Padding="16,0"
+                  local:ButtonIcon.Glyph="&#xE710;" Content="Add item (F2)" Command="{Binding AddItemCommand}" />
+          <TextBlock Text="DELIVERY ITEMS" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+        </DockPanel>
         <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto">
           <ItemsControl ItemsSource="{Binding SelectedLines}" Focusable="False">
             <ItemsControl.ItemTemplate>
@@ -97,9 +110,11 @@
                       <TextBlock FontSize="13" Foreground="{StaticResource Muted}"><Run Text="{Binding Qty, Mode=OneWay}" /><Run Text=" × " /><Run Text="{Binding ChargedPrice, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding WasText, Mode=OneWay}" Foreground="{StaticResource Warn}" /></TextBlock>
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding Amount}" FontSize="17" VerticalAlignment="Center" Margin="0,0,12,0" Style="{StaticResource Money}" />
-                    <Button Grid.Column="2" Focusable="False" Style="{StaticResource IconButton}" Content="&#xE738;" ToolTip="Reduce (supervisor)"
+                    <Button Grid.Column="2" Focusable="False" Style="{StaticResource SecondaryButton}" Height="40" MinWidth="80" Padding="12,0" Margin="0,0,6,0"
+                            Content="Less" ToolTip="Keep fewer (supervisor)"
                             Command="{Binding DataContext.ReduceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Id}" />
-                    <Button Grid.Column="3" Focusable="False" Style="{StaticResource DangerIconButton}" Content="&#xE711;" ToolTip="Remove (supervisor)"
+                    <Button Grid.Column="3" Focusable="False" Style="{StaticResource DangerButton}" Height="40" MinWidth="90" Padding="12,0"
+                            Content="Remove" ToolTip="Remove the item (supervisor)"
                             Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Id}" />
                   </Grid>
                 </Border>
@@ -107,6 +122,7 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </ScrollViewer>
+        </DockPanel>
       </Border>
     </DockPanel>
   </Grid>

@@ -683,17 +683,22 @@ public sealed class SaleViewModel : ObservableObject, IPaymentHost
 
     private void Feedback(AddResult result, string code)
     {
-        switch (result.Outcome)
-        {
-            case AddOutcome.Added: Info($"Added {result.Line!.Item.ItemName}"); break;
-            case AddOutcome.UnknownBarcode: Error($"Unknown barcode {code}"); break;
-            case AddOutcome.InvalidScaleLabel: Error("Scale label could not be read — scan it again."); break;
-            case AddOutcome.ItemNotSellable: Error("This item cannot be sold."); break;
-            case AddOutcome.NoPrice: Error("No price for this item — call a supervisor."); break;
-            case AddOutcome.UnsupportedTax: Error("Tax setup missing for this item — call a supervisor."); break;
-            default: Error($"Cannot add {code} ({result.Outcome})."); break;
-        }
+        var (text, isError) = AddMessage(result, code);
+        if (isError) Error(text);
+        else Info(text);
     }
+
+    /// <summary>What the cashier is told after scanning or picking an item (shared with the Deliveries screen).</summary>
+    internal static (string Text, bool IsError) AddMessage(AddResult result, string code) => result.Outcome switch
+    {
+        AddOutcome.Added => ($"Added {result.Line!.Item.ItemName}", false),
+        AddOutcome.UnknownBarcode => ($"Unknown barcode {code}", true),
+        AddOutcome.InvalidScaleLabel => ("Scale label could not be read — scan it again.", true),
+        AddOutcome.ItemNotSellable => ("This item cannot be sold.", true),
+        AddOutcome.NoPrice => ("No price for this item — call a supervisor.", true),
+        AddOutcome.UnsupportedTax => ("Tax setup missing for this item — call a supervisor.", true),
+        _ => ($"Cannot add {code} ({result.Outcome}).", true),
+    };
 
     private void Changed()
     {

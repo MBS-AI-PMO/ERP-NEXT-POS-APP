@@ -14,15 +14,7 @@ public partial class DeliveriesView : UserControl
         // Clicking a row takes keyboard focus; give it back so the next scanner read lands in the scan box.
         DeliveryList.PreviewMouseUp += (_, _) => Keyboarding.FocusWhenReady(this, () => ScanBox);
         DeliveryList.SelectionChanged += (_, _) => Keyboarding.FocusWhenReady(this, () => ScanBox);
-        // A scanner types the slip's number into the focused box and presses Enter.
-        ScanBox.KeyDown += (_, e) =>
-        {
-            if (e.Key != Key.Enter) return;
-            e.Handled = true;
-            var code = ScanBox.Text.Trim();
-            if (code.Length == 0) return;                      // Enter on an empty box does nothing
-            if (DataContext is TillPOS.Presentation.DeliveriesViewModel vm) vm.ScanCommand.Execute(code);
-            ScanBox.Clear();
-        };
+        // A scanner types the slip's number (or an item's barcode) into the focused box and presses Enter: the box is bound to
+        // DeliveriesViewModel.ScanText and Enter runs ScanEnteredCommand, exactly as on the sale screen.
     }
 }

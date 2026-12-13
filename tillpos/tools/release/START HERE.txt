@@ -48,7 +48,9 @@ EVERY DAY
 - Log in with your PIN. Scan items; F12 cash (rounded to 0.25),
   F11 card (exact amount), Split for card + cash.
 - F9 Delivery: prints a NOT PAID delivery invoice; take the payment later
-  from "Deliveries" (or scan the slip).
+  from "Deliveries" (or scan the slip). Before payment the delivery can be
+  changed there: scan items or "Add item (F2)" to add (no PIN); "Less" or
+  "Remove" for items returned (supervisor PIN); then "Reprint slip".
 - Returns (F6), Hold/Recall (F5/F7), Void (F8, supervisor), Reprint (Ctrl+P).
 - Customer (F1): find a customer by name, phone number or member card (or
   scan the barcode in the customer's Al Ain Market app on the bill). The

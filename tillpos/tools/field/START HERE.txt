@@ -147,8 +147,14 @@ When the driver is back, press "Deliveries" (or scan the slip's barcode),
 choose the delivery and press Pay cash / Pay card / Split. Cash is filled in
 with the exact amount (no change). It then prints the normal invoice
 marked "DELIVERY - PAID" and counts in the current shift.
-If the customer kept only some items, reduce or remove lines there first
-(supervisor PIN). If the customer refused it, press Cancel (supervisor PIN).
+Changing a delivery before it is paid (in "Deliveries", choose the delivery):
+- Customer wants more: scan the extra items, or press "Add item (F2)" to
+  search by name. They are added at today's price; no PIN needed.
+- Customer returned or did not take something: press "Less" (keep fewer)
+  or "Remove" on that item (supervisor PIN).
+- The amount to collect updates at once. Press "Reprint slip": the first
+  print after a change is the new slip (not marked COPY) for the driver.
+If the customer refused it, press Cancel (supervisor PIN).
 Deliveries still out are listed on the shift report and stay for the next shift.
 
 BARCODE SCANNER

@@ -65,7 +65,7 @@ public partial class MainWindow : Window
         if (code is null) return;
 
         // A scan never acts as typing: put the focused box back as it was before the burst and swallow its Enter.
-        // Only the sale and returns screens use it; elsewhere (payment, close shift) it is ignored, so a scan can never
+        // Only the sale, returns and deliveries screens use it; elsewhere (payment, close shift) it is ignored, so a scan can never
         // change a cash amount or count, or press "Complete". On returns it is a receipt number while finding the receipt,
         // and an item while choosing or building the return list; it never confirms the refund.
         if (beforeBurst is { } saved && ReferenceEquals(Keyboard.FocusedElement, saved.Box))
@@ -77,6 +77,8 @@ public partial class MainWindow : Window
         e.Handled = true;
         if (DataContext is ShellViewModel { Current: SaleViewModel sale }) sale.Scan(code);
         else if (DataContext is ShellViewModel { Current: ReturnViewModel returns }) returns.Scan(code);
+        // Deliveries: a delivery slip opens that delivery; an item's barcode is added to the open delivery.
+        else if (DataContext is ShellViewModel { Current: DeliveriesViewModel deliveries }) deliveries.Scan(code);
         // The login screen took the scan's digits as PIN digits; throw them away.
         else if (DataContext is ShellViewModel { Current: LoginViewModel login }) login.ClearCommand.Execute(null);
     }
