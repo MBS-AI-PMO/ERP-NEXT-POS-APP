@@ -37,6 +37,49 @@ public sealed class ReportQueriesTests : IDisposable
     }
 
     [Fact]
+    public void EachBetween_streams_the_same_bills_as_Between()
+    {
+        var store = new ReceiptStore(temp.Db);
+        store.Save(Bill("B", Day.AddHours(10)));
+        store.Save(Bill("A", Day.AddHours(9)));
+        store.Save(Bill("BEFORE", Day.AddSeconds(-1)));
+        store.Save(Bill("END", Day.AddDays(1)));
+
+        var seen = new List<string>();
+        store.EachBetween(Day, Day.AddDays(1), r => seen.Add(r.ClientId), CancellationToken.None);
+
+        Assert.Equal(["A", "B"], seen);
+        var streamed = StreamAll(store);
+        var listed = store.Between(Day, Day.AddDays(1));
+        Assert.Equal(listed.Select(r => (r.ClientId, r.GrandTotal, r.Lines.Count)), streamed.Select(r => (r.ClientId, r.GrandTotal, r.Lines.Count)));
+    }
+
+    private static List<Receipt> StreamAll(ReceiptStore store)
+    {
+        var all = new List<Receipt>();
+        store.EachBetween(Day, Day.AddDays(1), all.Add, CancellationToken.None);
+        return all;
+    }
+
+    [Fact]
+    public void EachBetween_stops_inside_the_read_when_cancelled()
+    {
+        var store = new ReceiptStore(temp.Db);
+        for (var i = 0; i < 10; i++) store.Save(Bill($"B{i}", Day.AddMinutes(i)));
+        using var cts = new CancellationTokenSource();
+        var seen = 0;
+
+        Assert.Throws<OperationCanceledException>(() => store.EachBetween(Day, Day.AddDays(1), _ =>
+        {
+            if (++seen == 3) cts.Cancel();                              // cancelled part-way through the rows
+        }, cts.Token));
+
+        Assert.Equal(3, seen);
+        Assert.Throws<OperationCanceledException>(() => store.EachBetween(Day, Day.AddDays(1), _ => seen++, cts.Token));
+        Assert.Equal(3, seen);
+    }
+
+    [Fact]
     public void ShiftsOverlapping_includes_a_shift_open_across_midnight_and_the_open_shift()
     {
         var shifts = new ShiftStore(temp.Db);

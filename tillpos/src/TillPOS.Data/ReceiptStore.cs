@@ -104,6 +104,27 @@ public sealed class ReceiptStore(TillDb db) : IReceiptStore
             ("@to", toExclusive.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)));
     }
 
+    /// <summary>The same bills as <see cref="Between"/>, oldest first, handed one at a time to <paramref name="each"/> as they are
+    /// read (none are kept here), for the Reports window. <paramref name="ct"/> is checked before every row, so a cancelled read
+    /// stops at once (throws <see cref="OperationCanceledException"/>). Only reads; the database is in WAL mode, so a sale saved
+    /// meanwhile is not held up.</summary>
+    public void EachBetween(DateTimeOffset from, DateTimeOffset toExclusive, Action<Receipt> each, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var c = db.Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT json FROM receipt WHERE created_at >= @from AND created_at < @to ORDER BY created_at, client_id";
+        cmd.Parameters.AddWithValue("@from", from.UtcDateTime.ToString("O", CultureInfo.InvariantCulture));
+        cmd.Parameters.AddWithValue("@to", toExclusive.UtcDateTime.ToString("O", CultureInfo.InvariantCulture));
+        using var r = cmd.ExecuteReader();
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!r.Read()) break;
+            each(Deserialize(r.GetString(0)));
+        }
+    }
+
     /// <summary>When this till's first bill or return was made; null when it has none (the reports' "Since the start").</summary>
     public DateTimeOffset? FirstCreatedAt()
     {

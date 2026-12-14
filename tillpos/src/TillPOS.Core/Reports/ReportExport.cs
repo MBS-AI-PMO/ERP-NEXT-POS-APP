@@ -11,6 +11,10 @@ public sealed record ReportExport(string Till, string Report, ReportFilter Filte
     /// <summary>The fixed folder exports are saved in (created when needed; not configurable in this version).</summary>
     public const string Folder = @"C:\TillPOS Reports\";
 
+    /// <summary>Extra lines written under the filters of a sheet (by sheet name), e.g. the item search and department that
+    /// narrowed the Item movement; none by default.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Notes { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+
     /// <summary>"TILL1 Sales by type 2026-11-01 to 2026-11-30.xlsx".</summary>
     public string FileName =>
         $"{Till} {Report} {Filter.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} to {Filter.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.xlsx";

@@ -5,13 +5,14 @@ using static TillPOS.Printing.ReceiptRenderer;
 namespace TillPOS.Printing;
 
 /// <summary>The Reports window's summary on the receipt printer (or a text file when no printer is set): shop header, title,
-/// the filters, the summary figures, the money (cash kept, card, credit), who printed it and when. Never opens the drawer.</summary>
+/// the filters, the summary figures, the money (cash kept, card, credit), the deliveries made by the end of the period and still
+/// unpaid then (count and worth; they ignore the payment filter), who printed it and when. Never opens the drawer.</summary>
 public static class ReportSummaryRenderer
 {
     private const int LabelWidth = 9;   // "Cashier  "
 
-    public static IReadOnlyList<PrintLine> Layout(string title, ReportFilter filter, ReportSummary summary, string printedBy,
-        ReceiptHeader h, DateTimeOffset printedAt, PaperWidth paper)
+    public static IReadOnlyList<PrintLine> Layout(string title, ReportFilter filter, ReportSummary summary, int deliveriesUnpaid,
+        decimal deliveriesUnpaidWorth, string printedBy, ReceiptHeader h, DateTimeOffset printedAt, PaperWidth paper)
     {
         var w = (int)paper;
         var lines = new List<PrintLine>();
@@ -65,6 +66,7 @@ public static class ReportSummaryRenderer
             Row("Split bills: cash", Money(m.SplitCash));
             Row("Split bills: card", Money(m.SplitCard));
         }
+        Row($"Deliveries unpaid ({N(deliveriesUnpaid)})", Money(deliveriesUnpaidWorth));
         Rule();
 
         foreach (var part in Wrap("Printed by " + printedBy, w)) Add(part);
@@ -72,11 +74,11 @@ public static class ReportSummaryRenderer
         return lines;
     }
 
-    public static IReadOnlyList<string> TextLines(string title, ReportFilter filter, ReportSummary summary, string printedBy,
-        ReceiptHeader h, DateTimeOffset printedAt, PaperWidth paper) =>
-        PlainText(Layout(title, filter, summary, printedBy, h, printedAt, paper), paper);
+    public static IReadOnlyList<string> TextLines(string title, ReportFilter filter, ReportSummary summary, int deliveriesUnpaid,
+        decimal deliveriesUnpaidWorth, string printedBy, ReceiptHeader h, DateTimeOffset printedAt, PaperWidth paper) =>
+        PlainText(Layout(title, filter, summary, deliveriesUnpaid, deliveriesUnpaidWorth, printedBy, h, printedAt, paper), paper);
 
-    public static byte[] EscPosBytes(string title, ReportFilter filter, ReportSummary summary, string printedBy,
-        ReceiptHeader h, DateTimeOffset printedAt, PaperWidth paper) =>
-        StyledBytes(Layout(title, filter, summary, printedBy, h, printedAt, paper), openDrawer: false);
+    public static byte[] EscPosBytes(string title, ReportFilter filter, ReportSummary summary, int deliveriesUnpaid,
+        decimal deliveriesUnpaidWorth, string printedBy, ReceiptHeader h, DateTimeOffset printedAt, PaperWidth paper) =>
+        StyledBytes(Layout(title, filter, summary, deliveriesUnpaid, deliveriesUnpaidWorth, printedBy, h, printedAt, paper), openDrawer: false);
 }

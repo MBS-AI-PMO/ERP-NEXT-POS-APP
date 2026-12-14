@@ -67,21 +67,40 @@ public sealed class WpfDialogs(
     public void ShowTodaysBills(TodaysBillsViewModel vm) => new TodaysBillsDialog(vm) { Owner = owner }.ShowDialog();
 
     private ReportsWindow? reports;
+    private bool closeReportsWithOwner;
 
-    /// <summary>Non-modal, owned by the main window, so the cashier keeps selling while it is open. Only one at a time: when one
-    /// is open already it is brought to the front (it keeps its own filters; the new view model is dropped).</summary>
+    /// <summary>Not owned by the main window: it has its own taskbar entry and can go behind the sale screen, so the cashier sees
+    /// the bill. It keeps a reference to the main window to hand it scans (RouteScan), and is closed when the main window
+    /// closes. Only one at a time: when one is open already it is brought to the front (it keeps its own filters) and the new view
+    /// model is closed. Closing the window closes its view model, so no load or match is left running.</summary>
     public void ShowReports(ReportsViewModel vm)
     {
-        if (reports is { } open)
+        if (BringReportsToFront())
         {
-            if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
-            open.Activate();
+            vm.Close();
             return;
         }
-        var window = new ReportsWindow(vm) { Owner = owner };
-        window.Closed += (_, _) => { if (ReferenceEquals(reports, window)) reports = null; };
+        if (!closeReportsWithOwner)
+        {
+            closeReportsWithOwner = true;
+            owner.Closed += (_, _) => reports?.Close();
+        }
+        var window = new ReportsWindow(vm, owner as MainWindow);
+        window.Closed += (_, _) =>
+        {
+            vm.Close();
+            if (ReferenceEquals(reports, window)) reports = null;
+        };
         reports = window;
         window.Show();
+    }
+
+    public bool BringReportsToFront()
+    {
+        if (reports is not { } open) return false;
+        if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
+        open.Activate();
+        return true;
     }
 
     /// <summary>Opens Explorer on the folder (creating it first). Never throws: a failure is shown as a message.</summary>

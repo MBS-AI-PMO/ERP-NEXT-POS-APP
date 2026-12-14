@@ -502,6 +502,260 @@ public sealed class ReportsViewModelTests : IDisposable
         Assert.DoesNotContain("Cannot reach", vm.Message);
     }
 
+    [Fact]
+    public async Task Same_period_filters_are_worked_out_again_without_reading_the_database()
+    {
+        f.Ctx.Receipts.Save(Bill("CASH", 10m, [new ReceiptPayment(Cash, 10m)], At(10, 7, 9)));
+        f.Ctx.Receipts.Save(Bill("CARD", 5m, [new ReceiptPayment(Card, 5m)], At(10, 7, 9), cashier: "ali", cashierName: "Ali"));
+        var vm = NewVm();
+        await Load(vm);
+        Assert.Equal(1, vm.RangeReads);
+
+        vm.Payment = PaymentFilter.Card;
+        await vm.LoadTask;
+        Assert.Equal((1, 5m), (vm.Summary!.Bills, vm.Summary.NetSales));
+        vm.Payment = PaymentFilter.All;
+        vm.Grouping = ReportGrouping.Month;
+        vm.Cashier = "Simran";
+        vm.Counter = "Counter 2";
+        await vm.LoadTask;
+        Assert.Equal((1, 10m), (vm.Summary!.Bills, vm.Summary.NetSales));
+        Assert.Equal(["Ali", "Simran"], vm.Cashiers);
+        Assert.Equal("2026-10", Assert.Single(vm.PeriodRows).Period);
+        Assert.Equal(1, vm.RangeReads);                                  // all from the bills already read
+
+        f.Ctx.Receipts.Save(Bill("NEW", 3m, [new ReceiptPayment(Cash, 3m)], At(10, 7, 11)));
+        await Load(vm);                                                   // Refresh reads again: the new bill shows
+        Assert.Equal(2, vm.RangeReads);
+        Assert.Equal(13m, vm.Summary!.NetSales);
+
+        vm.From = new DateOnly(2026, 10, 6);                              // a new period reads again
+        await vm.LoadTask;
+        Assert.Equal(3, vm.RangeReads);
+    }
+
+    [Fact]
+    public async Task Only_one_load_runs_at_a_time()
+    {
+        f.Ctx.Receipts.Save(Bill("B1", 10m, [new ReceiptPayment(Cash, 10m)], At(10, 7, 9)));
+        var vm = NewVm();
+        var release = new TaskCompletionSource();
+        var entered = new TaskCompletionSource();
+        var running = 0;
+        var most = 0;
+        var calls = 0;
+        CancellationToken firstToken = default;
+        vm.BeforeQuery = async ct =>
+        {
+            var now = Interlocked.Increment(ref running);
+            most = Math.Max(most, now);
+            try
+            {
+                if (Interlocked.Increment(ref calls) == 1)
+                {
+                    firstToken = ct;
+                    entered.SetResult();
+                    await release.Task;                                    // ignores the cancel: a read that is slow to stop
+                }
+            }
+            finally
+            {
+                Interlocked.Decrement(ref running);
+            }
+        };
+
+        vm.RefreshCommand.Execute(null);
+        var first = vm.LoadTask;
+        await entered.Task;
+        vm.From = new DateOnly(2026, 10, 1);                              // supersedes the first load
+        var second = vm.LoadTask;
+        await Task.Delay(100);
+        Assert.True(firstToken.IsCancellationRequested);
+        Assert.Equal(1, calls);                                           // the second waits until the first has stopped
+        Assert.False(second.IsCompleted);
+
+        release.SetResult();
+        await second;
+        await first;
+        Assert.Equal((2, 1), (calls, most));
+        Assert.Equal(1, vm.RangeReads);                                   // the cancelled load never read
+        Assert.Equal(10m, vm.Summary!.NetSales);
+        Assert.False(vm.IsLoading);
+    }
+
+    [Fact]
+    public async Task Closing_cancels_the_load_and_the_match_and_stops_loading()
+    {
+        var erpToken = CancellationToken.None;
+        var answer = new TaskCompletionSource<IReadOnlyList<ErpBill>>();
+        var asked = new TaskCompletionSource();
+        var ctx = f.Ctx with { ErpMatch = (_, _, _, ct) => { erpToken = ct; asked.SetResult(); return answer.Task; } };
+        ctx.Receipts.Save(Bill("B1", 10m, [new ReceiptPayment(Cash, 10m)], At(10, 7, 9)));
+        var vm = NewVm(ctx);
+        await Load(vm);
+        var matching = vm.LoadMatchCommand.ExecuteAsync(null);
+        await asked.Task;                                                 // ERPNext is being read
+
+        var loadToken = CancellationToken.None;
+        vm.BeforeQuery = async ct => { loadToken = ct; await Task.Delay(Timeout.Infinite, ct); };
+        vm.Close();
+        Assert.True(erpToken.IsCancellationRequested);
+        answer.SetResult([]);
+        await matching;
+        Assert.Empty(vm.MatchRows);
+
+        vm.Payment = PaymentFilter.Card;                                  // after closing nothing loads
+        vm.RefreshCommand.Execute(null);
+        await vm.LoadTask;
+        Assert.Equal(1, vm.RangeReads);
+        Assert.False(loadToken.CanBeCanceled);                            // the hook never ran
+    }
+
+    [Fact]
+    public async Task Closing_during_a_load_cancels_it()
+    {
+        var vm = NewVm();
+        var entered = new TaskCompletionSource();
+        var token = CancellationToken.None;
+        vm.BeforeQuery = async ct => { token = ct; entered.SetResult(); await Task.Delay(Timeout.Infinite, ct); };
+        vm.RefreshCommand.Execute(null);
+        await entered.Task;
+
+        vm.Close();
+        await vm.LoadTask;
+
+        Assert.True(token.IsCancellationRequested);
+        Assert.Null(vm.Summary);
+        Assert.Equal(0, vm.RangeReads);
+    }
+
+    [Fact]
+    public async Task Opening_while_open_brings_it_to_the_front_without_a_pin_or_a_load()
+    {
+        f.Dialogs.ReportsOpen = true;
+        f.Dialogs.Pins.Enqueue("9999");
+
+        await ReportsViewModel.OpenAsync(f.Ctx, f.Session);
+
+        Assert.Equal(1, f.Dialogs.ReportsBroughtToFront);
+        Assert.Empty(f.Dialogs.Reports);
+        Assert.Single(f.Dialogs.Pins);                                    // no PIN was asked
+        Assert.Empty(Approvals(f.Ctx));
+    }
+
+    [Fact]
+    public async Task The_match_covers_at_most_62_days()
+    {
+        var erpCalls = 0;
+        var ctx = f.Ctx with { ErpMatch = (_, _, _, _) => { erpCalls++; return Task.FromResult<IReadOnlyList<ErpBill>>([]); } };
+        var vm = NewVm(ctx);
+        vm.From = new DateOnly(2026, 8, 6);
+        vm.To = new DateOnly(2026, 10, 7);                                // 63 days
+        await Load(vm);
+
+        await vm.LoadMatchCommand.ExecuteAsync(null);
+        Assert.Equal(0, erpCalls);
+        Assert.Equal("The ERPNext check covers up to 62 days at a time — choose a shorter period", vm.Message);
+
+        vm.From = new DateOnly(2026, 8, 7);                               // 62 days
+        await vm.LoadTask;
+        await vm.LoadMatchCommand.ExecuteAsync(null);
+        Assert.Equal(1, erpCalls);
+        Assert.Equal("", vm.Message);
+        Assert.Contains("62 days", vm.MatchNote);
+        Assert.Contains("a shift still open shows its bills as not consolidated until the shift closes", vm.MatchNote);
+        Assert.Contains("bills whose change ERPNext did not record", vm.MatchNote);
+    }
+
+    [Fact]
+    public async Task The_match_uses_the_bills_already_read_and_shows_the_tills_rounding()
+    {
+        var ctx = f.Ctx with
+        {
+            ErpMatch = (_, _, _, _) => Task.FromResult<IReadOnlyList<ErpBill>>(
+                [new ErpBill("B1", "POS Invoice", new DateOnly(2026, 10, 7), 1, 10.1m, "Consolidated", false, 0m)]),
+        };
+        ctx.Receipts.Save(Bill("B1", 10.1m, [new ReceiptPayment(Cash, 10m)], At(10, 7, 9)) with { RoundingDifference = -0.1m });
+        var vm = NewVm(ctx);
+        await Load(vm);
+
+        await vm.LoadMatchCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, vm.RangeReads);
+        var day = Assert.Single(vm.MatchRows);
+        Assert.Equal((0m, -0.1m), (day.Difference, day.TillRounding));
+        vm.SelectedReport = ReportsViewModel.MatchReport;
+        await vm.ExportCommand.ExecuteAsync(null);
+        var sheet = Assert.Single(exporter.Saved[^1].Export.Sheets);
+        Assert.Equal(-0.1m, sheet.Rows[0][sheet.Header.ToList().IndexOf("Till rounding")]);
+        Assert.Contains("Bills whose change ERPNext did not record", sheet.Header);
+    }
+
+    [Fact]
+    public async Task Exporting_the_match_tab_needs_a_match_for_this_period()
+    {
+        var ctx = f.Ctx with
+        {
+            ErpMatch = (_, _, _, _) => Task.FromResult<IReadOnlyList<ErpBill>>(
+                [new ErpBill("B1", "POS Invoice", new DateOnly(2026, 10, 7), 1, 10m, "Consolidated", false, 0m)]),
+        };
+        ctx.Receipts.Save(Bill("B1", 10m, [new ReceiptPayment(Cash, 10m)], At(10, 7, 9)));
+        var vm = NewVm(ctx);
+        await Load(vm);
+        vm.SelectedReport = ReportsViewModel.MatchReport;
+
+        await vm.ExportCommand.ExecuteAsync(null);                       // never checked
+        Assert.Empty(exporter.Saved);
+        Assert.Equal(ReportsViewModel.MatchFirst, vm.Message);
+
+        await vm.LoadMatchCommand.ExecuteAsync(null);
+        vm.From = new DateOnly(2026, 10, 1);                              // another period: the match is for the old one
+        await vm.LoadTask;
+        await vm.ExportCommand.ExecuteAsync(null);
+        Assert.Empty(exporter.Saved);
+
+        await vm.LoadMatchCommand.ExecuteAsync(null);
+        await vm.ExportCommand.ExecuteAsync(null);
+        Assert.Equal("ERPNext match", Assert.Single(Assert.Single(exporter.Saved).Export.Sheets).Sheet);
+    }
+
+    [Fact]
+    public async Task The_item_export_says_which_search_and_department_narrowed_it()
+    {
+        f.Ctx.Receipts.Save(Bill("B1", 10m, [new ReceiptPayment(Cash, 10m)], At(10, 7, 9)));
+        f.Ctx.Receipts.Save(Bill("B2", 3m, [new ReceiptPayment(Cash, 3m)], At(10, 7, 9), item: "000089"));
+        var vm = NewVm();
+        await Load(vm);
+        vm.SelectedReport = ReportsViewModel.ItemReport;
+        vm.ItemSearch = " mil ";
+        vm.Department = "Dairy";
+
+        await vm.ExportCommand.ExecuteAsync(null);
+
+        var export = exporter.Saved[^1].Export;
+        Assert.Equal(["Item search: mil", "Department: Dairy"], export.Notes[ReportsViewModel.ItemReport]);
+        Assert.Equal("MILK", Assert.Single(Assert.Single(export.Sheets).Rows)[0]);
+
+        vm.ItemSearch = "";
+        vm.Department = null;
+        await vm.ExportAllCommand.ExecuteAsync(null);
+        Assert.Equal(["Item search: none", "Department: All"], exporter.Saved[^1].Export.Notes[ReportsViewModel.ItemReport]);
+    }
+
+    [Fact]
+    public async Task Print_summary_includes_the_deliveries_still_unpaid()
+    {
+        f.Ctx.Deliveries.Add(new Delivery("D1", DeliveryStatus.Open, At(10, 7, 8), "S1", "simran", "Simran", "Counter 2",
+            Bill("D1", 20m, [], At(10, 7, 8)), 20m, 0m));
+        var vm = NewVm();
+        await Load(vm);
+
+        vm.PrintSummaryCommand.Execute(null);
+
+        var printed = Assert.Single(f.Output.ReportSummaries);
+        Assert.Equal((1, 20m), (printed.DeliveriesUnpaid, printed.DeliveriesUnpaidWorth));
+    }
+
     private sealed class FakeExporter : IReportExporter
     {
         public List<(ReportExport Export, string Folder)> Saved { get; } = [];

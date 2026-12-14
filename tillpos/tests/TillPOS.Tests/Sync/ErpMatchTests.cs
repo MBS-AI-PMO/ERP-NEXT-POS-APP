@@ -121,6 +121,29 @@ public class ErpMatchTests
         Assert.All(rows, r => Assert.Equal((0, 0, 0), (r.NotInErp, r.ErpOnly, r.CancelledInErp)));
     }
 
+    [Fact]
+    public void Each_day_shows_the_tills_cash_rounding_on_its_own()
+    {
+        Receipt Rounded(string id, decimal grand, decimal rounding, int day = 15) => Bill(id, grand, day) with { RoundingDifference = rounding };
+        var rows = ErpMatch.Compare([Rounded("a", 10.1m, -0.1m), Rounded("b", 5.12m, 0.13m), Rounded("c", 3m, 0.05m, day: 16)],
+            [Erp("a", 10.1m), Erp("b", 5.12m), Erp("c", 3m, day: 16)]);
+
+        Assert.Equal([0.03m, 0.05m], rows.Select(r => r.TillRounding));
+        Assert.All(rows, r => Assert.Equal(0m, r.Difference));       // totals stay before rounding
+    }
+
+    [Fact]
+    public async Task Reader_refuses_more_than_62_days()
+    {
+        var erp = new FakeErp();
+        PosRows(erp, 3);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => new ErpMatchReader(erp).ReadAsync(Till, Day1, Day1.AddDays(62), CancellationToken.None));
+        Assert.Empty(erp.ListCalls);
+        await new ErpMatchReader(erp).ReadAsync(Till, Day1, Day1.AddDays(61), CancellationToken.None);   // 62 days, both included
+        Assert.NotEmpty(erp.ListCalls);
+    }
+
     private static void PosRows(FakeErp erp, int count, string till = Till)
     {
         for (var i = 0; i < count; i++)
@@ -161,7 +184,12 @@ public class ErpMatchTests
             cancelledReturn.PostingDate, cancelledReturn.Status));
 
         Assert.All(erp.ListCalls, q => Assert.Equal("name asc", q.OrderBy));
-        Assert.Equal([0, 500], erp.ListCalls.Where(q => q.Doctype == "POS Invoice").Select(q => q.Start));
+        // Keyset paging: every page starts at 0 and asks for names after the last one read, so a page never skips or repeats
+        // rows as ERPNext grows, and no offset is scanned.
+        var posCalls = erp.ListCalls.Where(q => q.Doctype == "POS Invoice").ToList();
+        Assert.Equal([0, 0], posCalls.Select(q => q.Start));
+        Assert.DoesNotContain(posCalls[0].Filters, f => (string)f[0] == "name");
+        Assert.Contains(posCalls[1].Filters, f => (string)f[0] == "name" && (string)f[1] == ">" && (string)f[2] == "POS-00499");
         var filters = erp.ListCalls[0].Filters;
         Assert.Contains(filters, f => (string)f[0] == "posa_client_request_id" && (string)f[1] == "like" && (string)f[2] == "TILL1-%");
         Assert.Contains(filters, f => (string)f[0] == "posting_date" && (string)f[1] == "between");

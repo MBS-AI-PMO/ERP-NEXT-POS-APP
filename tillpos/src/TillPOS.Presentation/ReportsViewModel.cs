@@ -5,6 +5,7 @@ using TillPOS.Core.Catalog;
 using TillPOS.Core.Reports;
 using TillPOS.Core.Sales;
 using TillPOS.Core.Security;
+using TillPOS.Core.Shifts;
 
 namespace TillPOS.Presentation;
 
@@ -12,8 +13,12 @@ namespace TillPOS.Presentation;
 public sealed record ShiftLine(ShiftRow Row, string? ClosedBy);
 
 /// <summary>The Reports window (supervisor only): this till's own bills, read-only, filtered by period, cashier, counter and
-/// payment type. Every query runs in the background and a new filter cancels the load before it, so the sale screen never
-/// waits. Nothing here writes to a bill, a shift or ERPNext; the ERPNext match only reads, and only when asked.</summary>
+/// payment type. Every query runs in the background, so the sale screen never waits. Only one database read runs at a time: a
+/// new request cancels the one running (checked on every row read) and waits for it to stop before it reads. The bills of the
+/// period are kept (slimmed, <see cref="ReportBills"/>), so a change of cashier, counter, payment or grouping is worked out
+/// again in memory without reading the database; a new From or To, or Refresh, reads again. <see cref="Close"/> (the window
+/// closing) cancels everything. Nothing here writes to a bill, a shift or ERPNext; the ERPNext match only reads, and only when
+/// asked, at most <see cref="ErpMatch.MaxDays"/> days at a time.</summary>
 public sealed class ReportsViewModel : ObservableObject
 {
     public static readonly IReadOnlyList<string> PresetNames =
@@ -44,6 +49,10 @@ public sealed class ReportsViewModel : ObservableObject
     private CancellationTokenSource? matchCts;
     private bool started;
     private bool holdRefresh;
+    private bool closed;
+    private Task dbWork = Task.CompletedTask;
+    private RangeData? range;
+    private int rangeReads;
 
     private DateOnly from;
     private DateOnly to;
@@ -99,6 +108,8 @@ public sealed class ReportsViewModel : ObservableObject
     /// and shows the Reports window with today's figures loading. A wrong or no PIN shows nothing.</summary>
     public static async Task OpenAsync(TillContext ctx, SessionState session)
     {
+        // Already open: brought to the front as it is (no PIN, no second view model, nothing loaded again).
+        if (ctx.Dialogs.BringReportsToFront()) return;
         var gate = new SupervisorGate(ctx, session);
         if (await gate.ApproveBySupervisorAsync(ApprovalAction.ReportsOpened, "Open reports") is not { } supervisor) return;
         var vm = new ReportsViewModel(ctx, supervisor, () => ctx.Clock.Now, ctx.ReportExporter ?? NoExporter.Instance);
@@ -138,6 +149,11 @@ public sealed class ReportsViewModel : ObservableObject
         "A day is the shop date of each bill, so a day's figures differ from a Z report for a shift that ran past midnight (see Shifts). Weeks run Monday to Sunday.";
 
     public string PaymentNote => "The payment filter does not apply to Shifts and Activity.";
+
+    public const string MatchTooLong = "The ERPNext check covers up to 62 days at a time — choose a shorter period";
+
+    public string MatchNote =>
+        "Needs internet. Reads ERPNext only, never writes, up to 62 days at a time. Compares all of this till's bills day by day (the cashier, counter and payment filters do not apply). Totals are before cash rounding; the till's rounding is its own column. \"Change not recorded\" counts bills whose change ERPNext did not record. A day with a shift still open shows its bills as not consolidated until the shift closes. Rows with a difference are highlighted.";
 
     // ---- Results -------------------------------------------------------------------------------------------------------
 
@@ -186,6 +202,9 @@ public sealed class ReportsViewModel : ObservableObject
     /// <summary>Test hook: runs on the background thread just before the queries.</summary>
     internal Func<CancellationToken, Task>? BeforeQuery { get; set; }
 
+    /// <summary>How many times the period's bills were read from the database (tests).</summary>
+    internal int RangeReads => Volatile.Read(ref rangeReads);
+
     public RelayCommand RefreshCommand { get; }
     public AsyncRelayCommand<string> ApplyPresetCommand { get; }
     public AsyncRelayCommand LoadMatchCommand { get; }
@@ -198,13 +217,28 @@ public sealed class ReportsViewModel : ObservableObject
 
     private void FilterChanged()
     {
-        if (started && !holdRefresh) Refresh();
+        if (started && !holdRefresh) Reload(force: false);
     }
 
-    /// <summary>Loads every tab (except the ERPNext match) for the filters, in the background, cancelling a load still running.
-    /// After the first load, changing a filter loads again by itself.</summary>
-    public void Refresh()
+    /// <summary>Loads every tab (except the ERPNext match) for the filters, in the background, reading the period's bills again
+    /// (new bills show). After the first load, changing a filter loads again by itself.</summary>
+    public void Refresh() => Reload(force: true);
+
+    /// <summary>Stops everything (the window closed): a load or ERPNext match still running is cancelled, the bills kept are
+    /// dropped, and no filter change loads again.</summary>
+    public void Close()
     {
+        closed = true;
+        loadCts?.Cancel();
+        loadCts = null;
+        matchCts?.Cancel();
+        matchCts = null;
+        range = null;
+    }
+
+    private void Reload(bool force)
+    {
+        if (closed) return;
         started = true;
         loadCts?.Cancel();
         loadCts = null;
@@ -222,28 +256,52 @@ public sealed class ReportsViewModel : ObservableObject
         }
         var cts = new CancellationTokenSource();
         loadCts = cts;
-        LoadTask = LoadAsync(Filter, cts.Token);
+        var f = Filter;
+        // Same From and To: the bills already read are filtered, grouped and summed again in memory.
+        var kept = !force && range is { } r && r.From == f.From && r.To == f.To ? r : null;
+        LoadTask = LoadAsync(f, kept, cts.Token);
     }
 
-    private async Task LoadAsync(ReportFilter f, CancellationToken ct)
+    /// <summary>Runs <paramref name="work"/> on a background thread once every database read started before it has stopped, so
+    /// two never run at once (a cancelled one stops at its next row).</summary>
+    private async Task<T> OneAtATime<T>(Func<Task<T>> work, CancellationToken ct)
+    {
+        var previous = dbWork;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dbWork = done.Task;
+        try
+        {
+            await previous.ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            return await Task.Run(work, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            done.SetResult();
+        }
+    }
+
+    private async Task LoadAsync(ReportFilter f, RangeData? kept, CancellationToken ct)
     {
         IsLoading = true;
         Message = "";
         try
         {
             var hook = BeforeQuery;
-            var data = await Task.Run(async () =>
+            var (data, loaded) = await OneAtATime(async () =>
             {
                 if (hook is not null) await hook(ct);
                 ct.ThrowIfCancellationRequested();
-                return Compute(f, ct);
+                var d = kept ?? Read(f.From, f.To, ct);
+                return (d, Compute(f, d, ct));
             }, ct);
-            if (ct.IsCancellationRequested) return;
-            Apply(f, data);
+            if (ct.IsCancellationRequested || closed) return;
+            range = data;
+            Apply(f, loaded);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // a newer load took over
+            // a newer load took over, or the window closed
         }
         catch (Exception ex)
         {
@@ -254,6 +312,12 @@ public sealed class ReportsViewModel : ObservableObject
             if (!ct.IsCancellationRequested) IsLoading = false;
         }
     }
+
+    /// <summary>What one period's reports are worked out from, read once per From/To: the bills (slimmed), the deliveries, shifts,
+    /// approvals and shift events.</summary>
+    private sealed record RangeData(DateOnly From, DateOnly To, IReadOnlyList<Receipt> Bills, IReadOnlyList<Delivery> Deliveries,
+        IReadOnlyList<(ShiftOpening Opening, ShiftClosing? Closing)> Shifts, IReadOnlyList<ApprovalRecord> Approvals,
+        IReadOnlyList<ShiftEvent> Events);
 
     private sealed record Loaded(IReadOnlyList<string> Cashiers, IReadOnlyList<string> Counters, ReportSummary Summary,
         IReadOnlyList<TypeRow> TypeRows, IReadOnlyList<PeriodRow> PeriodRows, IReadOnlyList<CashierRow> CashierRows,
@@ -272,11 +336,35 @@ public sealed class ReportsViewModel : ObservableObject
         return (cash.Contains, card.Contains);
     }
 
-    /// <summary>Runs on a background thread: the queries (read-only) and the calculators.</summary>
-    private Loaded Compute(ReportFilter f, CancellationToken ct)
+    /// <summary>The period's bills, slimmed, read row by row (cancellable on every row). Background thread only.</summary>
+    private List<Receipt> ReadBills(DateOnly first, DateOnly last, CancellationToken ct)
     {
-        var since = StartOf(f.From);
-        var until = StartOf(f.To.AddDays(1));
+        Interlocked.Increment(ref rangeReads);
+        var slim = new ReportBills();
+        var bills = new List<Receipt>();
+        ctx.Receipts.EachBetween(StartOf(first), StartOf(last.AddDays(1)), r => bills.Add(slim.Slim(r)), ct);
+        return bills;
+    }
+
+    /// <summary>Runs on a background thread: the period's records, read-only.</summary>
+    private RangeData Read(DateOnly first, DateOnly last, CancellationToken ct)
+    {
+        var since = StartOf(first);
+        var until = StartOf(last.AddDays(1));
+        var bills = ReadBills(first, last, ct);
+        ct.ThrowIfCancellationRequested();
+        var deliveries = ctx.Deliveries.CreatedBefore(until);
+        ct.ThrowIfCancellationRequested();
+        var shifts = ctx.Shifts.ShiftsOverlapping(since, until);
+        var approvals = ctx.Approvals.Between(since, until);
+        var events = ctx.Shifts.EventsBetween(since, until);
+        ct.ThrowIfCancellationRequested();
+        return new RangeData(first, last, bills, deliveries, shifts, approvals, events);
+    }
+
+    /// <summary>Runs on a background thread: the calculators, over the records of the period (no database read).</summary>
+    private Loaded Compute(ReportFilter f, RangeData data, CancellationToken ct)
+    {
         var (isCash, isCard) = Modes();
         var sale = ctx.NewSaleContextFor(ctx.DefaultCounter.PosProfile);
         var money = sale.Money;
@@ -284,21 +372,22 @@ public sealed class ReportsViewModel : ObservableObject
         string DepartmentOf(string code) =>
             departmentByItem.TryGetValue(code, out var known) ? known : departmentByItem[code] = Departments.Of(sale.Catalog, code);
 
-        var range = ctx.Receipts.Between(since, until);
-        ct.ThrowIfCancellationRequested();
+        var range = data.Bills;
         var cashierNames = range.Select(CashierOf).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         var counterNames = range.Select(r => r.CounterName).OfType<string>().Where(c => c.Length > 0)
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        ct.ThrowIfCancellationRequested();
 
         var bills = SalesReports.Apply(range, f, isCash, isCard);
-        var deliveries = ctx.Deliveries.CreatedBefore(until);
         ct.ThrowIfCancellationRequested();
         var summary = SalesReports.Summarize(bills, money, isCash, isCard);
-        var types = SalesReports.ByType(range, deliveries, f, money, isCash, isCard);
+        var types = SalesReports.ByType(range, data.Deliveries, f, money, isCash, isCard);
+        ct.ThrowIfCancellationRequested();
         var periods = SalesReports.ByPeriod(bills, money, isCash, isCard, f.Grouping);
         var byCashier = SalesReports.ByCashier(bills, money, isCash, isCard);
         ct.ThrowIfCancellationRequested();
         var items = SalesReports.ItemMovement(bills, DepartmentOf, money);
+        ct.ThrowIfCancellationRequested();
         var departments = SalesReports.Departments(bills, DepartmentOf, money);
         var credit = CreditCustomerReport.Rows(bills, money);
         ct.ThrowIfCancellationRequested();
@@ -306,9 +395,9 @@ public sealed class ReportsViewModel : ObservableObject
         // Shifts and Activity: the payment filter does not apply.
         // Shifts: those with a bill kept by the period, cashier and counter filters (a shift that ran past midnight shows on the
         // days it has bills; a cashier who billed in someone else's shift sees it).
-        var shiftIds = SalesReports.Apply(range, f with { Payment = PaymentFilter.All }, isCash, isCard)
-            .Select(r => r.ShiftClientId).ToHashSet(StringComparer.Ordinal);
-        var withBills = ctx.Shifts.ShiftsOverlapping(since, until).Where(s => shiftIds.Contains(s.Opening.ClientId)).ToList();
+        var anyPayment = SalesReports.Apply(range, f with { Payment = PaymentFilter.All }, isCash, isCard);
+        var shiftIds = anyPayment.Select(r => r.ShiftClientId).ToHashSet(StringComparer.Ordinal);
+        var withBills = data.Shifts.Where(s => shiftIds.Contains(s.Opening.ClientId)).ToList();
         var shiftRows = SalesReports.Shifts(withBills, isCash, isCard);
         var shifts = shiftRows.Select((row, i) => new ShiftLine(row, withBills[i].Closing is { } closing
                 ? (string.IsNullOrWhiteSpace(closing.ClosedByName) ? closing.ClosedBy : closing.ClosedByName)
@@ -316,8 +405,7 @@ public sealed class ReportsViewModel : ObservableObject
             .ToList();
         var names = ctx.Authenticator.All().GroupBy(c => c.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Name, StringComparer.Ordinal);
         string Name(string id) => names.TryGetValue(id, out var n) && !string.IsNullOrWhiteSpace(n) ? n : id;
-        var activity = SalesReports.Activity(ctx.Approvals.Between(since, until), ctx.Shifts.EventsBetween(since, until),
-                SalesReports.Apply(range, f with { Payment = PaymentFilter.All }, isCash, isCard))
+        var activity = SalesReports.Activity(data.Approvals, data.Events, anyPayment)
             .Select(a => a with { Cashier = Name(a.Cashier), ApprovedBy = a.ApprovedBy is { } by ? Name(by) : null })
             .Where(a => f.Cashier is null || a.Cashier == f.Cashier)
             .ToList();
@@ -438,6 +526,7 @@ public sealed class ReportsViewModel : ObservableObject
     /// tabs keep their figures.</summary>
     private async Task LoadMatchAsync()
     {
+        if (closed) return;
         if (ctx.ErpMatch is not { } read)
         {
             Message = "ERPNext is not available on this till.";
@@ -446,6 +535,11 @@ public sealed class ReportsViewModel : ObservableObject
         if (From > To)
         {
             Message = "The From date is after the To date.";
+            return;
+        }
+        if (ErpMatch.Days(From, To) > ErpMatch.MaxDays)
+        {
+            Message = MatchTooLong;
             return;
         }
         matchCts?.Cancel();
@@ -458,11 +552,18 @@ public sealed class ReportsViewModel : ObservableObject
         Message = "Reading ERPNext…";
         try
         {
-            var rows = await Task.Run(async () =>
+            var load = LoadTask;
+            var erp = await Task.Run(() => read(till, first, last, ct), ct);
+            await load;                                    // a load still running finishes first (it never throws), so its bills can be used
+            ct.ThrowIfCancellationRequested();
+            // The till's side: the bills already read for the window when they cover the period, else read now (one database
+            // read at a time, cancellable on every row).
+            var rows = await OneAtATime(() =>
             {
-                var erp = await read(till, first, last, ct);
-                var mine = ctx.Receipts.Between(StartOf(first), StartOf(last.AddDays(1)));
-                return ErpMatch.Compare(mine, erp);
+                var kept = range is { } r && r.From <= first && r.To >= last ? r.Bills : null;
+                var mine = kept?.Where(b => SalesReports.DayOf(b.CreatedAt) is var d && d >= first && d <= last).ToList()
+                    ?? ReadBills(first, last, ct);
+                return Task.FromResult(ErpMatch.Compare(mine, erp));
             }, ct);
             if (ct.IsCancellationRequested) return;      // the filter changed meanwhile: this result is for the old one
             MatchRows = rows;
@@ -494,10 +595,27 @@ public sealed class ReportsViewModel : ObservableObject
             Message = "Nothing to export yet.";
             return;
         }
+        if (report == MatchReport && matchPeriod != (f.From, f.To))
+        {
+            Message = MatchFirst;
+            return;
+        }
         var names = report == AllReports
             ? ReportNames.Where(n => n != MatchReport || (MatchRows.Count > 0 && matchPeriod == (f.From, f.To))).ToList()
             : [report];
-        var export = new ReportExport($"TILL{ctx.TillNumber.ToString(CultureInfo.InvariantCulture)}", report, f, names.Select(Sheet).ToList());
+        var notes = new Dictionary<string, IReadOnlyList<string>>
+        {
+            // The item sheet is the list on screen, narrowed by the search and department: say so.
+            [ItemReport] =
+            [
+                "Item search: " + (string.IsNullOrWhiteSpace(ItemSearch) ? "none" : ItemSearch.Trim()),
+                "Department: " + (Department ?? "All"),
+            ],
+        };
+        var export = new ReportExport($"TILL{ctx.TillNumber.ToString(CultureInfo.InvariantCulture)}", report, f, names.Select(Sheet).ToList())
+        {
+            Notes = notes,
+        };
         try
         {
             var path = await Task.Run(() => exporter.Save(export, ReportExport.Folder));
@@ -510,6 +628,8 @@ public sealed class ReportsViewModel : ObservableObject
         }
     }
 
+    public const string MatchFirst = "Check the ERPNext match for this period first (Check now), then export it.";
+
     private void PrintSummary()
     {
         if (loadedFilter is not { } f || Summary is not { } s)
@@ -519,7 +639,7 @@ public sealed class ReportsViewModel : ObservableObject
         }
         try
         {
-            ctx.Output.PrintReportSummary("Sales summary", f, s, supervisor.Name);
+            ctx.Output.PrintReportSummary("Sales summary", f, s, DeliveriesUnpaidCount, DeliveriesUnpaidWorth, supervisor.Name);
             Message = "The summary was printed.";
         }
         catch (Exception ex)
@@ -543,6 +663,9 @@ public sealed class ReportsViewModel : ObservableObject
     private static string Time(DateTimeOffset at) => at.ToOffset(ShopOffset).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     private static string Day(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>The match column of <see cref="MatchRow.LostChange"/>: any bill with change, not only split bills.</summary>
+    public const string ChangeNotRecorded = "Bills whose change ERPNext did not record";
 
     private static object?[] MoneyCells(PaymentSplit m) => [m.CashKept, m.Card, m.SplitCash, m.SplitCard, m.Credit];
 
@@ -590,10 +713,10 @@ public sealed class ReportsViewModel : ObservableObject
         ActivityReport => (report, ["When", "What", "Cashier", "Approved by", "Bill", "Item", "Amount", "Reason"],
             ActivityRows.Select(r => (IReadOnlyList<object?>)[Time(r.At), r.What, r.Cashier, r.ApprovedBy, r.Bill, r.Item, r.Amount, r.Reason]).ToList()),
         MatchReport => (report,
-            ["Day", "Till bills", "Till total", "ERPNext bills", "ERPNext total", "Difference", "Not in ERPNext", "Not consolidated",
-                "Change not recorded", "Only in ERPNext", "Cancelled in ERPNext"],
-            MatchRows.Select(r => (IReadOnlyList<object?>)[Day(r.Day), r.TillBills, r.TillTotal, r.ErpBills, r.ErpTotal, r.Difference, r.NotInErp,
-                r.NotConsolidated, r.LostChange, r.ErpOnly, r.CancelledInErp]).ToList()),
+            ["Day", "Till bills", "Till total", "ERPNext bills", "ERPNext total", "Difference", "Till rounding", "Not in ERPNext",
+                "Not consolidated", ChangeNotRecorded, "Only in ERPNext", "Cancelled in ERPNext"],
+            MatchRows.Select(r => (IReadOnlyList<object?>)[Day(r.Day), r.TillBills, r.TillTotal, r.ErpBills, r.ErpTotal, r.Difference,
+                r.TillRounding, r.NotInErp, r.NotConsolidated, r.LostChange, r.ErpOnly, r.CancelledInErp]).ToList()),
         _ => throw new ArgumentException($"Unknown report: {report}", nameof(report)),
     };
 

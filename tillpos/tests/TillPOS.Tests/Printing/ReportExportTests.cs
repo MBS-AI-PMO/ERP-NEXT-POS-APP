@@ -66,7 +66,7 @@ public class ReportExportTests : IDisposable
             new PaymentSplit(900000.5m, 300000m, 1000m, 2000m, 30000m));
         var filter = Filter with { Cashier = "A Very Long Cashier Name That Wraps", Counter = "Counter 1" };
 
-        var lines = ReportSummaryRenderer.Layout("Sales summary - Month", filter, summary, "Bibek Poudel", Header,
+        var lines = ReportSummaryRenderer.Layout("Sales summary - Month", filter, summary, 3, 456.75m, "Bibek Poudel", Header,
             new DateTimeOffset(2026, 12, 1, 9, 30, 0, TimeSpan.FromHours(4)), paper);
 
         Assert.NotEmpty(lines);
@@ -76,5 +76,21 @@ public class ReportExportTests : IDisposable
         Assert.Contains("Bibek Poudel", text);
         Assert.Contains("01/11/2026", text);
         Assert.Contains("1233567.39", text);
+        Assert.Contains(lines, l => l.Text.StartsWith("Deliveries unpaid (3)", StringComparison.Ordinal) && l.Text.EndsWith("456.75", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Sheet_notes_are_written_under_the_filters()
+    {
+        var export = Export() with { Notes = new Dictionary<string, IReadOnlyList<string>> { ["Summary"] = ["Item search: milk", "Department: Dairy"] } };
+
+        var path = new ReportExcel().Save(export, _folder);
+
+        using var book = new XLWorkbook(path);
+        var summary = book.Worksheet("Summary");
+        Assert.Equal("Item search: milk", summary.Cell(6, 1).GetString());
+        Assert.Equal("Department: Dairy", summary.Cell(7, 1).GetString());
+        Assert.Equal("Period", summary.Cell(9, 1).GetString());           // the table moves down below the notes
+        Assert.Equal("Type", book.Worksheet("Sales by type").Cell(7, 1).GetString());   // a sheet without notes is as before
     }
 }

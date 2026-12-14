@@ -10,10 +10,10 @@ using TillPOS.Presentation;
 
 namespace TillPOS.App.Dialogs;
 
-/// <summary>The Reports window (supervisor only, read-only). Non-modal and owned by the main window, so the cashier keeps selling
-/// while it is open. A barcode scanned while it has focus is handed to the main window's current screen (sale, returns or
-/// deliveries) and what the scan typed into a filter box here is undone, so a scan is never lost or typed into a report filter.
-/// It remembers neither its position nor its size.</summary>
+/// <summary>The Reports window (supervisor only, read-only). Non-modal and not owned by the main window (its own taskbar entry;
+/// it can go behind the sale screen), so the cashier keeps selling and sees the bill while it is open. A barcode scanned while it
+/// has focus is handed to the main window's current screen (sale, returns or deliveries) and what the scan typed into a filter
+/// box here is undone, so a scan is never lost or typed into a report filter. It remembers neither its position nor its size.</summary>
 public partial class ReportsWindow : Window
 {
     private static readonly TimeSpan BurstGap = TimeSpan.FromMilliseconds(50);
@@ -24,14 +24,17 @@ public partial class ReportsWindow : Window
     // A separate window: the main window's scanner watch does not see this input, so this one watches its own.
     private readonly ScanBuffer scanBuffer = new(() => DateTimeOffset.Now);
     private readonly ReportsViewModel vm;
+    private readonly MainWindow? main;
     private DateTimeOffset lastInput = DateTimeOffset.MinValue;
     private (TextBox Box, string Text, int Caret)? beforeBurst;
     private bool syncing;
 
-    public ReportsWindow(ReportsViewModel vm)
+    /// <param name="main">The main window scans are handed to (it is not this window's owner).</param>
+    public ReportsWindow(ReportsViewModel vm, MainWindow? main)
     {
         InitializeComponent();
         this.vm = vm;
+        this.main = main;
         DataContext = vm;
         var area = SystemParameters.WorkArea;
         Width = Math.Min(Width, area.Width);
@@ -87,7 +90,7 @@ public partial class ReportsWindow : Window
         }
         beforeBurst = null;
         e.Handled = true;
-        (Owner as MainWindow)?.RouteScan(code);
+        main?.RouteScan(code);
     }
 
     // ---- Lists that need an "All" choice, and the Sales by type total row -----------------------------------------------

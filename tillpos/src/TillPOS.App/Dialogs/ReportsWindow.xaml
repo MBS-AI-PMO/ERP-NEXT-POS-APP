@@ -4,9 +4,10 @@
         xmlns:local="clr-namespace:TillPOS.App"
         xmlns:dialogs="clr-namespace:TillPOS.App.Dialogs"
         xmlns:vm="clr-namespace:TillPOS.Presentation;assembly=TillPOS.Presentation"
-        Title="Reports" Width="1240" Height="700" WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+        Title="Reports" Width="1240" Height="700" WindowStartupLocation="CenterScreen" ResizeMode="CanResize"
         ShowInTaskbar="True" FontFamily="{StaticResource TextFont}" FontSize="14" Background="{StaticResource Ground}">
-  <!-- Read-only (supervisor only): this till's own bills. Non-modal, so the cashier keeps selling; a scan made here goes to the
+  <!-- Read-only (supervisor only): this till's own bills. Non-modal and not owned by the main window (own taskbar entry, can go
+       behind the sale screen), so the cashier keeps selling; a scan made here goes to the
        main window's screen (ReportsWindow.xaml.cs). Every button is not focusable, so scanner keys never press one. It remembers
        neither its position nor its size. -->
   <Window.Resources>
@@ -408,8 +409,8 @@
           <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
             <Button DockPanel.Dock="Left" Style="{StaticResource BarButton}" Content="Check now" local:ButtonIcon.Glyph="&#xE895;"
                     Command="{Binding LoadMatchCommand}" ToolTip="Reads ERPNext (read-only) for this till's bills over the period" />
-            <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Margin="8,0,0,0"
-                       Text="Needs internet. Reads ERPNext only, never writes. Compares all of this till's bills day by day (the cashier, counter and payment filters do not apply). Totals are before cash rounding. Rows with a difference are highlighted." />
+            <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"
+                       Text="{Binding MatchNote}" />
           </DockPanel>
           <DataGrid ItemsSource="{Binding MatchRows}" FrozenColumnCount="1">
             <DataGrid.RowStyle>
@@ -430,9 +431,10 @@
               <DataGridTextColumn Header="ERPNext bills" Binding="{Binding ErpBills}" ElementStyle="{StaticResource Num}" />
               <DataGridTextColumn Header="ERPNext total" Binding="{Binding ErpTotal, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
               <DataGridTextColumn Header="Difference" Binding="{Binding Difference, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Till rounding" Binding="{Binding TillRounding, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
               <DataGridTextColumn Header="Not in ERPNext" Binding="{Binding NotInErp}" ElementStyle="{StaticResource Num}" />
               <DataGridTextColumn Header="Not consolidated" Binding="{Binding NotConsolidated}" ElementStyle="{StaticResource Num}" />
-              <DataGridTextColumn Header="Change not recorded" Binding="{Binding LostChange}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="{x:Static vm:ReportsViewModel.ChangeNotRecorded}" Binding="{Binding LostChange}" ElementStyle="{StaticResource Num}" />
               <DataGridTextColumn Header="Only in ERPNext" Binding="{Binding ErpOnly}" ElementStyle="{StaticResource Num}" />
               <DataGridTextColumn Header="Cancelled in ERPNext" Binding="{Binding CancelledInErp}" ElementStyle="{StaticResource Num}" />
             </DataGrid.Columns>

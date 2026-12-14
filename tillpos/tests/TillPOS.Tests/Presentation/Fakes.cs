@@ -126,6 +126,17 @@ public sealed class FakeDialogs : IDialogs
     public List<ReportsViewModel> Reports { get; } = [];
     public List<string> OpenedFolders { get; } = [];
     public void ShowReports(ReportsViewModel vm) => Reports.Add(vm);
+
+    /// <summary>True: a Reports window counts as open (set by a test); the times it was brought to the front.</summary>
+    public bool ReportsOpen { get; set; }
+    public int ReportsBroughtToFront { get; private set; }
+
+    public bool BringReportsToFront()
+    {
+        if (!ReportsOpen) return false;
+        ReportsBroughtToFront++;
+        return true;
+    }
     public void OpenFolder(string folder) => OpenedFolders.Add(folder);
 
     public string? ShowHeldBills(HeldBillsViewModel vm)
@@ -189,11 +200,12 @@ public sealed class FakeOutput : IReceiptOutput
         Deliveries.Add((delivery, copy));
     }
 
-    public List<(string Title, TillPOS.Core.Reports.ReportFilter Filter, TillPOS.Core.Reports.ReportSummary Summary, string PrintedBy)> ReportSummaries { get; } = [];
+    public List<(string Title, TillPOS.Core.Reports.ReportFilter Filter, TillPOS.Core.Reports.ReportSummary Summary, int DeliveriesUnpaid,
+        decimal DeliveriesUnpaidWorth, string PrintedBy)> ReportSummaries { get; } = [];
 
-    public void PrintReportSummary(string title, TillPOS.Core.Reports.ReportFilter filter, TillPOS.Core.Reports.ReportSummary summary, string printedBy)
+    public void PrintReportSummary(string title, TillPOS.Core.Reports.ReportFilter filter, TillPOS.Core.Reports.ReportSummary summary, int deliveriesUnpaid, decimal deliveriesUnpaidWorth, string printedBy)
     {
         if (Fail) throw new InvalidOperationException("Printer offline");
-        ReportSummaries.Add((title, filter, summary, printedBy));
+        ReportSummaries.Add((title, filter, summary, deliveriesUnpaid, deliveriesUnpaidWorth, printedBy));
     }
 }

@@ -67,17 +67,17 @@ public sealed class ReceiptOutput(TillSettings settings, CatalogStore store) : I
     }
 
     /// <summary>The Reports window's summary; with no printer it is written to "REPORT-{time}.txt" in the receipts folder.</summary>
-    public void PrintReportSummary(string title, TillPOS.Core.Reports.ReportFilter filter, TillPOS.Core.Reports.ReportSummary summary, string printedBy)
+    public void PrintReportSummary(string title, TillPOS.Core.Reports.ReportFilter filter, TillPOS.Core.Reports.ReportSummary summary, int deliveriesUnpaid, decimal deliveriesUnpaidWorth, string printedBy)
     {
         var header = Header();
         var at = DateTimeOffset.Now;
         if (string.IsNullOrWhiteSpace(settings.PrinterName))
         {
             File.WriteAllLines(Path.Combine(ReceiptsFolder(), $"REPORT-{at:yyyyMMddHHmmss}.txt"),
-                ReportSummaryRenderer.TextLines(title, filter, summary, printedBy, header, at, settings.PaperWidth));
+                ReportSummaryRenderer.TextLines(title, filter, summary, deliveriesUnpaid, deliveriesUnpaidWorth, printedBy, header, at, settings.PaperWidth));
             return;
         }
-        RawPrinter.Send(settings.PrinterName, ReportSummaryRenderer.EscPosBytes(title, filter, summary, printedBy, header, at, settings.PaperWidth));
+        RawPrinter.Send(settings.PrinterName, ReportSummaryRenderer.EscPosBytes(title, filter, summary, deliveriesUnpaid, deliveriesUnpaidWorth, printedBy, header, at, settings.PaperWidth));
     }
 
     private string ReceiptsFolder()

@@ -53,8 +53,14 @@ public interface IDialogs
     /// <summary>Customer search (modal). Returns the customer to put on the bill, or null when closed without choosing.</summary>
     TillPOS.Core.Customers.TillCustomer? ShowCustomer(CustomerViewModel vm);
 
-    /// <summary>Shows the Reports window (non-modal, one at a time), so selling goes on while it is open.</summary>
+    /// <summary>Shows the Reports window (non-modal, one at a time), so selling goes on while it is open. When one is open
+    /// already, it is brought to the front and <paramref name="vm"/> is closed (dropped, nothing left running). Closing the
+    /// window closes its view model (<see cref="ReportsViewModel.Close"/>).</summary>
     void ShowReports(ReportsViewModel vm);
+
+    /// <summary>When the Reports window is open: brings it to the front and returns true (no PIN is asked, nothing is loaded);
+    /// false when none is open.</summary>
+    bool BringReportsToFront();
 
     /// <summary>Opens a folder in Windows Explorer (the Reports window's "Open folder"), creating it when needed.</summary>
     void OpenFolder(string folder);
@@ -89,9 +95,9 @@ public interface IReceiptOutput
     /// <summary>Prints a delivery's NOT PAID slip (<paramref name="copy"/>: a reprint); never opens the drawer; throws if the printer fails.</summary>
     void PrintDelivery(Delivery delivery, bool copy);
 
-    /// <summary>Prints the Reports window's Summary for its filters, like the Z report; never opens the drawer; throws if the
-    /// printer fails.</summary>
-    void PrintReportSummary(string title, TillPOS.Core.Reports.ReportFilter filter, TillPOS.Core.Reports.ReportSummary summary, string printedBy);
+    /// <summary>Prints the Reports window's Summary for its filters, like the Z report, with the deliveries still unpaid at the end
+    /// of the period (count and worth); never opens the drawer; throws if the printer fails.</summary>
+    void PrintReportSummary(string title, TillPOS.Core.Reports.ReportFilter filter, TillPOS.Core.Reports.ReportSummary summary, int deliveriesUnpaid, decimal deliveriesUnpaidWorth, string printedBy);
 }
 
 /// <summary>Everything the view models need from the rest of the till, assembled once by the app.</summary>

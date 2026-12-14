@@ -16,7 +16,7 @@ public sealed class ReportExcel : IReportExporter
         using var book = new XLWorkbook();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (sheetName, header, rows) in export.Sheets)
-            Write(book.Worksheets.Add(UniqueName(sheetName, used)), export, header, rows);
+            Write(book.Worksheets.Add(UniqueName(sheetName, used)), export, export.Notes.GetValueOrDefault(sheetName) ?? [], header, rows);
         if (book.Worksheets.Count == 0) book.Worksheets.Add("Report");
 
         var path = FreePath(folder, export.FileName);
@@ -24,7 +24,8 @@ public sealed class ReportExcel : IReportExporter
         return path;
     }
 
-    private static void Write(IXLWorksheet sheet, ReportExport export, IReadOnlyList<string> header, IReadOnlyList<IReadOnlyList<object?>> rows)
+    private static void Write(IXLWorksheet sheet, ReportExport export, IReadOnlyList<string> notes, IReadOnlyList<string> header,
+        IReadOnlyList<IReadOnlyList<object?>> rows)
     {
         var f = export.Filter;
         string Day(DateOnly d) => d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
@@ -35,11 +36,13 @@ public sealed class ReportExcel : IReportExporter
             "Counter: " + (string.IsNullOrWhiteSpace(f.Counter) ? "All" : f.Counter),
             "Payment: " + f.Payment,
             "Grouped by: " + f.Grouping,
+            .. notes,
         ];
         var row = 1;
         foreach (var text in top) sheet.Cell(row++, 1).Value = text;
         sheet.Cell(1, 1).Style.Font.Bold = true;
         row++;
+        var headerRow = row;
 
         for (var c = 0; c < header.Count; c++)
         {
@@ -68,7 +71,7 @@ public sealed class ReportExcel : IReportExporter
             row++;
         }
         // Widths come from the table rows only, so the long filter line above does not stretch column A.
-        if (header.Count > 0) sheet.Columns(1, header.Count).AdjustToContents(6, Math.Max(6, row - 1));
+        if (header.Count > 0) sheet.Columns(1, header.Count).AdjustToContents(headerRow - 1, Math.Max(headerRow - 1, row - 1));
     }
 
     /// <summary>A valid Excel sheet name: no [ ] : * ? / \, at most 31 characters, not blank, not already used.</summary>
