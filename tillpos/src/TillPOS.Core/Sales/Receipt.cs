@@ -64,8 +64,7 @@ public sealed record Receipt(
     /// <summary>A card-only sale taken with rounding on: the card is charged the exact grand total, but the invoice still goes to
     /// ERPNext with its rounded total (<see cref="RoundedTotal"/> / <see cref="RoundingAdjustment"/> hold it; the customer sees
     /// no rounding), because POS Awesome's consolidation at closing only balances when every bill of the shift is rounded. The
-    /// few fils between the two go in a "Rounding" payment row (rounded total above the card amount) or are booked as change
-    /// (below), as POS Awesome does with an exact card amount.</summary>
+    /// upload sends the card at the rounded total (the few fils are the card's rounding in ERPNext; see InvoicePayload.Build).</summary>
     public bool ExactCardOnRoundedTotal { get; init; }
 
     /// <summary>A delivery bill: the unpaid bill stored with a delivery (no payments), or the sale it became once paid (it keeps

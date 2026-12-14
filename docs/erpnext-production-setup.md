@@ -37,7 +37,7 @@ The till already lists counters from its settings ("Al Ain Counter 1", "Al Ain C
 - **Disable Rounded Total:** the till ignores this setting, as POS Awesome does: cash and split bills are rounded to AED 0.25 and card bills are charged the exact amount, whatever the profile says (all three profiles have it ticked today).
 - **Write Off Limit:** 0.05, with the write-off account and cost centre set, so a rounding difference of a few fils never blocks an upload.
 - **Account for Change Amount:** the counter's cash account.
-- **Cost Center:** Main - AAML. Required: at closing ERPNext books a card bill's "Rounding" row to Round Off - AAML (a profit-and-loss account), and it takes the cost center from the POS Profile, not the company default. Without it the shift cannot close in ERPNext.
+- **Cost Center:** Main - AAML. Required: at closing ERPNext books the shift's rounding to Round Off - AAML (a profit-and-loss account), and it takes the cost center from the POS Profile, not the company default. Without it the shift cannot close in ERPNext.
 - **Customer:** the walk-in customer.
 - **Applicable for Users:** the till users that may use this counter.
 
@@ -80,7 +80,7 @@ Add every cashier and supervisor. The test PINs in the field builds stop working
 ## 7. Stock, company, tax and rounding
 
 - **Stock Settings → Allow Negative Stock = on** (agreed), so an offline bill is never rejected for stock.
-- **Mode of Payment "Rounding"** (type General; account: the company's **Round Off - AAML**). `erpnext-setup.mjs` creates it when run with an Accounts Manager or System Manager key. A card bill is charged the exact amount, but every bill goes to ERPNext with its rounded total (POS Awesome's closing only balances that way). When the rounded total is a few fils higher than the card amount, the till adds those fils as a "Rounding" payment row, because ERPNext refuses a POS Invoice paid below its rounded total. When it is lower, the fils are booked as change, as POS Awesome does today. The Rounding mode does not need to be on the POS Profiles, so it never appears in POS Awesome.
+- **Mode of Payment "Rounding"** (type General; account: the company's **Round Off - AAML**). `erpnext-setup.mjs` creates it when run with an Accounts Manager or System Manager key. Used by TillPOS up to 1.7.0 only; keep it, because bills already uploaded refer to it. A card bill is charged the exact amount, but every bill goes to ERPNext with its rounded total (a shift mixing rounded and unrounded bills cannot be combined). Up to 1.7.0 the till added the few fils as a "Rounding" payment row (or as change when rounding went down); the combined Sales Invoice then failed "Debit and Credit not equal" by the shift's total of those rows once it passed 0.5. From 1.7.1 the card row is sent at the rounded total, with no Rounding row and no change, so ERPNext's card total differs from the card machine by the card bills' rounding (a few fils a day, up or down). The till's Z report keeps the exact card amount.
 - **Time zone:** the till sends every date and time in UAE time (UTC+4), whatever the till PC's own time zone is.
 - **Company → Tax ID** = the shop's TRN. **Company address** with "Is Your Company Address" ticked and linked on each POS Profile (Company Address). The till then prints the real TRN and the real QR code instead of the sample.
 

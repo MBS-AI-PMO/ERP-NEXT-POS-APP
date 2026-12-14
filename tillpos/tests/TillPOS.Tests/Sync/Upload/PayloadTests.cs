@@ -96,14 +96,16 @@ public partial class PayloadTests
         Sale("TILL2-9", [Line(1, "RICE5", "RICE 5KG", 1m, grand, grand, grand)], grand, false, 0m, [new ReceiptPayment("Credit Card", grand)], 0m)
             with { RoundedTotal = rounded, RoundingAdjustment = rounded - grand, ExactCardOnRoundedTotal = true, DisableRoundedTotal = false };
 
+    // A card-only bill goes to ERPNext rounded like every other bill and paid by card at its rounded total: no "Rounding" row
+    // (consolidation then fails "Debit and Credit not equal" by the shift's sum of those rows) and no change (a card bill gives no
+    // cash back). The till keeps the exact card amount for its own reports.
     [Fact]
-    public void Exact_card_bill_rounded_up_pays_the_difference_in_a_rounding_row()
+    public void Exact_card_bill_rounded_up_sends_the_card_at_the_rounded_total()
     {
         var payload = Build(ExactCard(M("11.429"), M("11.500")));
 
         Assert.Equal(0, payload.Doc["disable_rounded_total"]);
-        // ERPNext refuses a POS Invoice paid below its rounded total, so the card's exact amount gets a Rounding row beside it.
-        Assert.Equal(new[] { ("Credit Card", M("11.429")), (PosInvoicePayload.RoundingMode, M("0.071")) },
+        Assert.Equal(new[] { ("Credit Card", M("11.500")) },
             Rows(payload.Doc, "payments").Select(p => ((string)p["mode_of_payment"]!, (decimal)p["amount"]!)));
         Assert.False(payload.Doc.ContainsKey("write_off_amount"));
         Assert.Equal(0m, payload.Doc["change_amount"]);
@@ -111,31 +113,29 @@ public partial class PayloadTests
     }
 
     [Theory]
-    [InlineData("11.429", "11.43", "11.500", "0.07", "0")]      // the card machine charged 11.43: Rounding pays the 0.07 to 11.50
-    [InlineData("22.858", "22.86", "22.750", null, "0.11")]     // charged 22.86 against 22.75: 0.11 is the change
-    public void Card_charged_to_two_decimals_balances_against_erpnexts_rounded_total(string grand, string card, string rounded,
-        string? rounding, string change)
+    [InlineData("11.429", "11.43", "11.500")]    // the card machine charged 11.43: ERPNext records 11.50
+    [InlineData("22.858", "22.86", "22.750")]    // charged 22.86: ERPNext records 22.75, no change
+    public void Card_charged_to_two_decimals_is_sent_at_erpnexts_rounded_total(string grand, string card, string rounded)
     {
         var r = ExactCard(M(grand), M(rounded)) with { Payments = [new ReceiptPayment("Credit Card", M(card))] };
 
         var payload = Build(r);
 
-        var rows = Rows(payload.Doc, "payments");
-        Assert.Equal(M(card), rows[0]["amount"]);
-        if (rounding is null) Assert.Single(rows);
-        else Assert.Equal(M(rounding), Assert.Single(rows, p => (string)p["mode_of_payment"]! == PosInvoicePayload.RoundingMode)["amount"]);
-        Assert.Equal(M(change), payload.Doc["change_amount"]);
-        Assert.Equal(M(rounded), rows.Sum(p => (decimal)p["amount"]!) - (decimal)payload.Doc["change_amount"]!);
+        var row = Assert.Single(Rows(payload.Doc, "payments"));
+        Assert.Equal("Credit Card", row["mode_of_payment"]);
+        Assert.Equal(M(rounded), row["amount"]);
+        Assert.Equal(0m, payload.Doc["change_amount"]);
+        Assert.DoesNotContain(Rows(payload.Doc, "payments"), p => (string)p["mode_of_payment"]! == "Rounding");
     }
 
     [Fact]
-    public void Exact_card_bill_rounded_down_books_the_difference_as_change()
+    public void Exact_card_bill_rounded_down_sends_the_card_at_the_rounded_total_without_change()
     {
         var payload = Build(ExactCard(M("14.370"), M("14.250")));
 
         Assert.Equal(0, payload.Doc["disable_rounded_total"]);
-        Assert.Equal(M("14.370"), Assert.Single(Rows(payload.Doc, "payments"))["amount"]);
-        Assert.Equal(M("0.120"), payload.Doc["change_amount"]);
+        Assert.Equal(M("14.250"), Assert.Single(Rows(payload.Doc, "payments"))["amount"]);
+        Assert.Equal(0m, payload.Doc["change_amount"]);
         Assert.False(payload.Doc.ContainsKey("write_off_amount"));
         Assert.Equal(new ExpectedTotals(M("14.370"), M("14.250"), true), payload.Expected);
     }

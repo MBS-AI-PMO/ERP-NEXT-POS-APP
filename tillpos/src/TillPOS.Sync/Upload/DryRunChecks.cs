@@ -51,7 +51,7 @@ public sealed class DryRunChecks(IErpClient reader)
                 issues.Add(new("pos_profile", $"POS Profile {profileName} does not exist"));
             else
             {
-                // The payment rows and change sent (an exact card bill's Rounding row or change is worked out for the payload, not
+                // The payment rows and change sent (an exact card bill is sent at its rounded total, worked out for the payload, not
                 // stored on the receipt); whatever they leave short of the amount due must be written off.
                 var change = body.GetValueOrDefault("change_amount") as decimal? ?? 0m;
                 if (change > 0m && profile.StrOrNull("account_for_change_amount") is null)

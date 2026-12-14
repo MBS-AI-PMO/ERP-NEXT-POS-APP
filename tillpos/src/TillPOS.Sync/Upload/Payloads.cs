@@ -26,10 +26,6 @@ public static class PosInvoicePayload
 {
     public const string Doctype = "POS Invoice";
 
-    /// <summary>The ERPNext Mode of Payment for an exact card bill's round-up (type General, account "Round Off - AAML"); see the
-    /// admin checklist. Never shown to the customer or counted in a drawer.</summary>
-    public const string RoundingMode = "Rounding";
-
     /// <param name="r">The receipt.</param>
     /// <param name="posProfile">The POS Profile of the shift's counter (ShiftOpening.Counter); the receipt's own PosProfile wins
     /// when it has one (saved at sale time).</param>
@@ -80,14 +76,18 @@ public static class PosInvoicePayload
         }
         else if (exactCard)
         {
-            // The card paid the exact grand total. ERPNext refuses a POS Invoice paid below its rounded total (a write-off does not
-            // count), so a rounded total above the card amount gets a "Rounding" payment row for the few fils (booked to the round-off
-            // account); one below it is the "change", as POS Awesome books an exact card amount.
+            // The card machine charged the exact total; ERPNext gets the bill rounded like every other bill of the shift, paid by
+            // card at its rounded total, with no change. The few fils between the two are the card's rounding (the till's Z report
+            // keeps the exact card amount).
+            // Not a "Rounding" payment row: consolidation (POS Invoice Merge Log) then fails "Debit and Credit not equal" by the
+            // shift's sum of those rows once it passes ERPNext's 0.5 allowance (reproduced on dev with a live shift, 14 Dec 2026).
+            // Not change either: change on a card bill is booked out of the cash account although no cash was given. Not a
+            // write-off: ERPNext refuses it ("Partial Payment in POS Invoice is not allowed"). Not rounding disabled on the card
+            // bill: a shift mixing rounded and unrounded bills fails by the unrounded bills' total.
+            var payments = (List<Dictionary<string, object?>>)doc["payments"]!;
             var difference = r.RoundedTotal - r.Payments.Sum(p => p.Amount);
-            if (difference > 0m)
-                ((List<Dictionary<string, object?>>)doc["payments"]!).Add(
-                    new Dictionary<string, object?> { ["mode_of_payment"] = RoundingMode, ["amount"] = difference });
-            doc["change_amount"] = difference < 0m ? -difference : 0m;
+            if (payments.Count > 0) payments[^1]["amount"] = (decimal)payments[^1]["amount"]! + difference;
+            doc["change_amount"] = 0m;
         }
         else
         {

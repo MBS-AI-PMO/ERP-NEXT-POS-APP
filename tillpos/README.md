@@ -85,7 +85,7 @@ Dev is a copy of production. These were created by `tools/erpnext-setup.mjs`:
 - Custom fields: `POS Invoice-custom_till`, `POS Opening Shift-custom_offline_id`, `POS Closing Shift-custom_offline_id`.
 - DocType **POS Cashier**: cashier name, linked user, **PIN**, supervisor flag, enabled.
 - DocType **TillPOS Approval**: the log of supervisor actions sent by the tills.
-- Mode of Payment **Rounding**: used when a card payment is rounded up.
+- Mode of Payment **Rounding**: no longer used from 1.7.1 (a card bill is sent paid by card at its rounded total); bills uploaded before keep their Rounding rows.
 - Test cashiers **Sandbox Cashier** and **Sandbox Supervisor**. Ask the owner for their PINs. Never use real cashiers' PINs.
 
 To set up another ERPNext site (for example a local one from `deploy/erp-local/`), run the setup script with a System Manager key. It is safe to run again, because it creates only what is missing:
