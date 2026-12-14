@@ -82,6 +82,9 @@
       <Button Style="{StaticResource SecondaryButton}" Content="Day End" Focusable="False" FontSize="14" MinHeight="48" local:ButtonIcon.Glyph="&#xE9D2;"
               Padding="14,0" Margin="0,0,8,0" Command="{Binding DayEndCommand}"
               ToolTip="Closes any open shift on this till, then prints the Day End (Z) report over all shifts since the last one" />
+      <Button Style="{StaticResource SecondaryButton}" Content="Reports" Focusable="False" FontSize="14" MinHeight="48" local:ButtonIcon.Glyph="&#xE9F9;"
+              Padding="14,0" Margin="0,0,8,0" Command="{Binding ReportsCommand}"
+              ToolTip="This till's own sales reports (read-only), in a separate window" />
       <Button Style="{StaticResource SecondaryButton}" Content="Settings" Focusable="False" FontSize="14" MinHeight="48" local:ButtonIcon.Glyph="&#xE713;"
               Padding="14,0" Command="{Binding SettingsCommand}" />
     </StackPanel>

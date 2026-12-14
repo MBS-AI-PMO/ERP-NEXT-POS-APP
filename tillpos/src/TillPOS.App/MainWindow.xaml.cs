@@ -75,6 +75,13 @@ public partial class MainWindow : Window
         }
         beforeBurst = null;
         e.Handled = true;
+        RouteScan(code);
+    }
+
+    /// <summary>Hands a completed scan to the current screen (sale, returns or deliveries; the login screen throws the PIN digits
+    /// away). Also used by the Reports window, so a scan made while it has focus reaches the screen as if it had focus.</summary>
+    public void RouteScan(string code)
+    {
         if (DataContext is ShellViewModel { Current: SaleViewModel sale }) sale.Scan(code);
         else if (DataContext is ShellViewModel { Current: ReturnViewModel returns }) returns.Scan(code);
         // Deliveries: a delivery slip opens that delivery; an item's barcode is added to the open delivery.

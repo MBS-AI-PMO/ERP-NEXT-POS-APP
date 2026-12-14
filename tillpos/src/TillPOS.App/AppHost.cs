@@ -110,6 +110,9 @@ public sealed class AppHost
             CreditCheck = (id, amount, ct) => new TillPOS.Sync.Customers.CustomerCreditChecker(erp).CheckAsync(id,
                 store.LoadPosSettings()?.Company ?? throw new InvalidOperationException("The company is not downloaded yet."), amount,
                 receipts.UnsyncedCreditTotal(id), ct),
+            // Reports: the ERPNext match reads (never writes) this till's bills; Excel files go to C:\TillPOS Reports\.
+            ErpMatch = (till, from, to, ct) => new TillPOS.Sync.Reports.ErpMatchReader(erp).ReadAsync(till, from, to, ct),
+            ReportExporter = new TillPOS.Printing.ReportExcel(),
             TaxTemplates = catalog.FindSalesTaxTemplate,
             RefreshPrices = () => syncService is { } s ? s.RefreshPricesNowAsync(stop.Token) : Task.FromResult(new PriceRefresh(false, 0, null)),
         };

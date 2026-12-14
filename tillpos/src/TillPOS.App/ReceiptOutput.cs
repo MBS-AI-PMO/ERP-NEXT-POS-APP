@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using TillPOS.Core.Sales;
 using TillPOS.Core.Shifts;
 using TillPOS.Data;

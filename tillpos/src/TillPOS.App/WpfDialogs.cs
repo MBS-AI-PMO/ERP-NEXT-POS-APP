@@ -66,10 +66,38 @@ public sealed class WpfDialogs(
 
     public void ShowTodaysBills(TodaysBillsViewModel vm) => new TodaysBillsDialog(vm) { Owner = owner }.ShowDialog();
 
-    // Placeholders until the Reports window is built (Task 6); nothing in the app calls them yet.
-    public void ShowReports(ReportsViewModel vm) => throw new NotSupportedException("Reports window: Task 6");
+    private ReportsWindow? reports;
 
-    public void OpenFolder(string folder) => throw new NotSupportedException("Reports window: Task 6");
+    /// <summary>Non-modal, owned by the main window, so the cashier keeps selling while it is open. Only one at a time: when one
+    /// is open already it is brought to the front (it keeps its own filters; the new view model is dropped).</summary>
+    public void ShowReports(ReportsViewModel vm)
+    {
+        if (reports is { } open)
+        {
+            if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
+            open.Activate();
+            return;
+        }
+        var window = new ReportsWindow(vm) { Owner = owner };
+        window.Closed += (_, _) => { if (ReferenceEquals(reports, window)) reports = null; };
+        reports = window;
+        window.Show();
+    }
+
+    /// <summary>Opens Explorer on the folder (creating it first). Never throws: a failure is shown as a message.</summary>
+    public void OpenFolder(string folder)
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(folder);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{folder.TrimEnd('\\')}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            logError(ex);
+            Info($"Could not open the folder {folder}:\n{ex.Message}");
+        }
+    }
 
     public TillPOS.Core.Customers.TillCustomer? ShowCustomer(CustomerViewModel vm)
     {

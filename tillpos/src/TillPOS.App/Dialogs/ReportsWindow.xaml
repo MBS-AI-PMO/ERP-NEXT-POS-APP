@@ -1,0 +1,445 @@
+<Window x:Class="TillPOS.App.Dialogs.ReportsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:TillPOS.App"
+        xmlns:dialogs="clr-namespace:TillPOS.App.Dialogs"
+        xmlns:vm="clr-namespace:TillPOS.Presentation;assembly=TillPOS.Presentation"
+        Title="Reports" Width="1240" Height="700" WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+        ShowInTaskbar="True" FontFamily="{StaticResource TextFont}" FontSize="14" Background="{StaticResource Ground}">
+  <!-- Read-only (supervisor only): this till's own bills. Non-modal, so the cashier keeps selling; a scan made here goes to the
+       main window's screen (ReportsWindow.xaml.cs). Every button is not focusable, so scanner keys never press one. It remembers
+       neither its position nor its size. -->
+  <Window.Resources>
+    <dialogs:DateOnlyConverter x:Key="DateOnly" />
+    <dialogs:ShopTimeConverter x:Key="ShopTime" />
+    <dialogs:MatchProblemConverter x:Key="MatchProblem" />
+    <dialogs:NotNullToVisibilityConverter x:Key="NotNullToVisibility" />
+
+    <!-- Numbers: right-aligned. -->
+    <Style TargetType="TextBlock" x:Key="Num">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Margin" Value="6,0" />
+      <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+    </Style>
+    <Style TargetType="TextBlock" x:Key="Txt">
+      <Setter Property="Margin" Value="6,0" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style TargetType="TextBlock" x:Key="Note">
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+    <Style TargetType="TextBlock" x:Key="Label">
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="10,0,6,0" />
+    </Style>
+
+    <!-- Read-only grids: each fills its tab and scrolls by itself (rows virtualised). -->
+    <Style TargetType="DataGrid">
+      <Setter Property="IsReadOnly" Value="True" />
+      <Setter Property="AutoGenerateColumns" Value="False" />
+      <Setter Property="CanUserAddRows" Value="False" />
+      <Setter Property="CanUserDeleteRows" Value="False" />
+      <Setter Property="CanUserReorderColumns" Value="False" />
+      <Setter Property="CanUserResizeRows" Value="False" />
+      <Setter Property="SelectionMode" Value="Single" />
+      <Setter Property="HeadersVisibility" Value="Column" />
+      <Setter Property="GridLinesVisibility" Value="Horizontal" />
+      <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource Line}" />
+      <Setter Property="Background" Value="{StaticResource Panel}" />
+      <Setter Property="RowBackground" Value="{StaticResource Panel}" />
+      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+      <Setter Property="RowHeight" Value="30" />
+      <Setter Property="EnableRowVirtualization" Value="True" />
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+      <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+      <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+    </Style>
+    <Style TargetType="DataGridColumnHeader">
+      <Setter Property="Background" Value="{StaticResource Subtle}" />
+      <Setter Property="Foreground" Value="{StaticResource Ink}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Padding" Value="6,6" />
+      <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+      <Setter Property="BorderThickness" Value="0,0,1,1" />
+    </Style>
+    <Style TargetType="DataGridCell">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Style.Triggers>
+        <Trigger Property="IsSelected" Value="True">
+          <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+          <Setter Property="Foreground" Value="{StaticResource Ink}" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style TargetType="Button" x:Key="BarButton" BasedOn="{StaticResource SecondaryButton}">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="Margin" Value="0,0,6,0" />
+      <Setter Property="local:ButtonIcon.Size" Value="15" />
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <!-- Typed or scanned characters never pick an item. -->
+      <Setter Property="IsTextSearchEnabled" Value="False" />
+    </Style>
+    <Style TargetType="DatePicker">
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Width" Value="130" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="SelectedDateFormat" Value="Short" />
+    </Style>
+
+    <!-- Summary lines: label left, figure right. -->
+    <Style TargetType="DockPanel" x:Key="SumLine">
+      <Setter Property="Margin" Value="0,3" />
+    </Style>
+  </Window.Resources>
+
+  <Grid x:Name="FitHost">
+  <DockPanel x:Name="FitRoot" Margin="14,10,14,12">
+    <!-- Title -->
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+      <TextBlock DockPanel.Dock="Left" Text="&#xE9F9;" Style="{StaticResource Icon}" FontSize="20" Foreground="{StaticResource Accent}" Margin="0,0,10,0" />
+      <TextBlock DockPanel.Dock="Left" Text="Reports" Style="{StaticResource ScreenTitle}" FontSize="20" VerticalAlignment="Center" />
+      <TextBlock DockPanel.Dock="Left" Text="This till's own bills. Read-only: nothing here changes a bill, a shift or ERPNext."
+                 Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,0,0,0" />
+      <TextBlock Text="Loading…" Foreground="{StaticResource Accent}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center"
+                 Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
+    </DockPanel>
+
+    <!-- Filters: applied to every tab. -->
+    <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="12,8" Margin="0,0,0,6">
+      <StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="Period" Style="{StaticResource Label}" Margin="0,0,8,0" />
+          <ItemsControl ItemsSource="{Binding Presets}" Focusable="False">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Button Style="{StaticResource BarButton}" Content="{Binding}" Height="36" MinHeight="36"
+                        Command="{Binding DataContext.ApplyPresetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                        CommandParameter="{Binding}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Button Style="{StaticResource BarButton}" Content="Refresh" Height="36" MinHeight="36" Margin="18,0,0,0" local:ButtonIcon.Glyph="&#xE72C;"
+                  Command="{Binding RefreshCommand}" ToolTip="Reads the bills again (bills made since the window opened are included)" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+          <TextBlock Text="From" Style="{StaticResource Label}" Margin="0,0,6,0" />
+          <DatePicker Language="en-GB" SelectedDate="{Binding From, Mode=TwoWay, Converter={StaticResource DateOnly}}" />
+          <TextBlock Text="To" Style="{StaticResource Label}" />
+          <DatePicker Language="en-GB" SelectedDate="{Binding To, Mode=TwoWay, Converter={StaticResource DateOnly}}" />
+          <TextBlock Text="Cashier" Style="{StaticResource Label}" Margin="16,0,6,0" />
+          <ComboBox x:Name="CashierBox" Width="170" SelectionChanged="CashierChanged" />
+          <TextBlock Text="Counter" Style="{StaticResource Label}" />
+          <ComboBox x:Name="CounterBox" Width="150" SelectionChanged="CounterChanged" />
+          <TextBlock Text="Payment" Style="{StaticResource Label}" />
+          <ComboBox x:Name="PaymentBox" Width="100" SelectedItem="{Binding Payment, Mode=TwoWay}"
+                    ToolTip="Bills that include this payment type; the money columns show only that type's amount" />
+          <TextBlock Text="Group by" Style="{StaticResource Label}" />
+          <ComboBox x:Name="GroupingBox" Width="90" SelectedItem="{Binding Grouping, Mode=TwoWay}" />
+        </StackPanel>
+        <TextBlock Text="{Binding DayNote}" Style="{StaticResource Note}" Margin="0,6,0,0" />
+      </StackPanel>
+    </Border>
+
+    <!-- Output and messages. -->
+    <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+      <TextBlock Text="{Binding Message}" Foreground="{StaticResource Accent}" FontWeight="SemiBold" TextWrapping="Wrap" MinHeight="20" />
+      <DockPanel Margin="0,4,0,0">
+        <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="Close (Esc)" Width="150" Height="44" MinHeight="44"
+                FontSize="16" Margin="0" Focusable="False" Click="CloseClick" />
+        <StackPanel Orientation="Horizontal">
+          <Button Style="{StaticResource BarButton}" Content="Export this tab to Excel" local:ButtonIcon.Glyph="&#xE74E;" Command="{Binding ExportCommand}" />
+          <Button Style="{StaticResource BarButton}" Content="Export all tabs" local:ButtonIcon.Glyph="&#xE74E;" Command="{Binding ExportAllCommand}" />
+          <Button Style="{StaticResource BarButton}" Content="Print summary" local:ButtonIcon.Glyph="&#xE749;" Command="{Binding PrintSummaryCommand}"
+                  ToolTip="Prints the Summary on the receipt printer" />
+          <Button Style="{StaticResource BarButton}" Content="Open folder" local:ButtonIcon.Glyph="&#xE838;" Command="{Binding OpenFolderCommand}"
+                  Visibility="{Binding SavedPath, Converter={StaticResource NotNullToVisibility}}"
+                  ToolTip="Opens C:\TillPOS Reports\ in Explorer" />
+        </StackPanel>
+      </DockPanel>
+    </StackPanel>
+
+    <!-- The tabs, in the spec's order. The Tag of each is the report name Export saves. -->
+    <TabControl x:Name="Tabs" Focusable="False" SelectedValuePath="Tag" SelectedValue="{Binding SelectedReport, Mode=TwoWay}">
+      <TabItem Tag="{x:Static vm:ReportsViewModel.SummaryReport}">
+        <TabItem.Header><TextBlock Text="Summary" Margin="4,2" /></TabItem.Header>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="4">
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="16" /><ColumnDefinition /></Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Style="{StaticResource Card}" VerticalAlignment="Top">
+              <StackPanel>
+                <TextBlock Text="SALES" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.Bills}" Style="{StaticResource Money}" /><TextBlock Text="Bills" /></DockPanel>
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.Returns}" Style="{StaticResource Money}" /><TextBlock Text="Returns" /></DockPanel>
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.Gross, StringFormat='#,##0.00'}" Style="{StaticResource Money}" /><TextBlock Text="Gross at normal price" /></DockPanel>
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.Offers, StringFormat='#,##0.00'}" Style="{StaticResource Money}" /><TextBlock Text="Offers / discounts" /></DockPanel>
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.Sales, StringFormat='#,##0.00'}" Style="{StaticResource Money}" /><TextBlock Text="Sales" /></DockPanel>
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.ReturnsAmount, StringFormat='#,##0.00'}" Style="{StaticResource Money}" /><TextBlock Text="Returns amount" /></DockPanel>
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.Rounding, StringFormat='#,##0.00'}" Style="{StaticResource Money}" /><TextBlock Text="Rounding" /></DockPanel>
+                <Separator />
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.NetSales, StringFormat='#,##0.00'}" Style="{StaticResource Money}" FontSize="17" /><TextBlock Text="Net sales" FontWeight="SemiBold" FontSize="17" /></DockPanel>
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.Vat, StringFormat='#,##0.00'}" Style="{StaticResource Money}" /><TextBlock Text="VAT" /></DockPanel>
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.NetExclVat, StringFormat='#,##0.00'}" Style="{StaticResource Money}" /><TextBlock Text="Net excl. VAT" /></DockPanel>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+              <StackPanel>
+                <TextBlock Text="MONEY" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.Money.CashKept, StringFormat='#,##0.00'}" Style="{StaticResource Money}" /><TextBlock Text="Cash kept in the drawer (after change)" /></DockPanel>
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.Money.Card, StringFormat='#,##0.00'}" Style="{StaticResource Money}" /><TextBlock Text="Card" /></DockPanel>
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.Money.SplitCash, StringFormat='#,##0.00'}" Style="{StaticResource Money}" Foreground="{StaticResource Muted}" /><TextBlock Text="    of which split bills, cash part" Foreground="{StaticResource Muted}" /></DockPanel>
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.Money.SplitCard, StringFormat='#,##0.00'}" Style="{StaticResource Money}" Foreground="{StaticResource Muted}" /><TextBlock Text="    of which split bills, card part" Foreground="{StaticResource Muted}" /></DockPanel>
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding Summary.Money.Credit, StringFormat='#,##0.00'}" Style="{StaticResource Money}" /><TextBlock Text="Credit (on account)" /></DockPanel>
+                <Separator />
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding DeliveriesUnpaidCount}" Style="{StaticResource Money}" /><TextBlock Text="Deliveries made, still unpaid at the end of the period" /></DockPanel>
+                <DockPanel Style="{StaticResource SumLine}"><TextBlock DockPanel.Dock="Right" Text="{Binding DeliveriesUnpaidWorth, StringFormat='#,##0.00'}" Style="{StaticResource Money}" /><TextBlock Text="    their worth" /></DockPanel>
+                <TextBlock Text="{Binding DeliveriesNote}" Style="{StaticResource Note}" Margin="0,6,0,0" />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Tag="{x:Static vm:ReportsViewModel.TypeReport}">
+        <TabItem.Header><TextBlock Text="Sales by type" Margin="4,2" /></TabItem.Header>
+        <DockPanel Margin="4">
+          <TextBlock DockPanel.Dock="Top" Style="{StaticResource Note}">
+            <Run Text="{Binding DeliveriesNote, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" A delivery counts as a sale on the day it is paid. The last row is the total for the whole range; its &quot;unpaid at end&quot; is the figure at the end of the range." />
+          </TextBlock>
+          <DataGrid x:Name="TypeGrid" FrozenColumnCount="1">
+            <DataGrid.RowStyle>
+              <Style TargetType="DataGridRow">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Period}" Value="Total">
+                    <Setter Property="FontWeight" Value="Bold" />
+                    <Setter Property="Background" Value="{StaticResource AccentSoft}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </DataGrid.RowStyle>
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Period" Binding="{Binding Period}" ElementStyle="{StaticResource Txt}" MinWidth="110" />
+              <DataGridTextColumn Header="Counter sales" Binding="{Binding CounterCount}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Counter amount" Binding="{Binding CounterAmount, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Deliveries made" Binding="{Binding DeliveryMadeCount}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Made worth" Binding="{Binding DeliveryMadeWorth, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Deliveries paid" Binding="{Binding DeliveryPaidCount}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Paid amount" Binding="{Binding DeliveryPaidAmount, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Unpaid at end" Binding="{Binding DeliveryUnpaidCount}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Unpaid worth" Binding="{Binding DeliveryUnpaidWorth, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Cancelled" Binding="{Binding DeliveryCancelledCount}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Cancelled worth" Binding="{Binding DeliveryCancelledWorth, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Credit sales" Binding="{Binding CreditCount}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Credit amount" Binding="{Binding CreditAmount, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Credit returns" Binding="{Binding CreditReturns, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Returns" Binding="{Binding ReturnsCount}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Returns amount" Binding="{Binding ReturnsAmount, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Cash kept" Binding="{Binding Money.CashKept, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Card" Binding="{Binding Money.Card, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Split: cash part" Binding="{Binding Money.SplitCash, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Split: card part" Binding="{Binding Money.SplitCard, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Credit" Binding="{Binding Money.Credit, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Tag="{x:Static vm:ReportsViewModel.PeriodReport}">
+        <TabItem.Header><TextBlock Text="By day / week / month" Margin="4,2" /></TabItem.Header>
+        <DockPanel Margin="4">
+          <TextBlock DockPanel.Dock="Top" Text="One row per day, week or month (choose with Group by). By month is the monthly total sales." Style="{StaticResource Note}" />
+          <DataGrid ItemsSource="{Binding PeriodRows}" FrozenColumnCount="1">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Period" Binding="{Binding Period}" ElementStyle="{StaticResource Txt}" MinWidth="110" />
+              <DataGridTextColumn Header="Bills" Binding="{Binding Summary.Bills}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Returns" Binding="{Binding Summary.Returns}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Gross (normal price)" Binding="{Binding Summary.Gross, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Offers" Binding="{Binding Summary.Offers, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Sales" Binding="{Binding Summary.Sales, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Returns amount" Binding="{Binding Summary.ReturnsAmount, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Rounding" Binding="{Binding Summary.Rounding, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Net sales" Binding="{Binding Summary.NetSales, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="VAT" Binding="{Binding Summary.Vat, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Net excl. VAT" Binding="{Binding Summary.NetExclVat, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Cash kept" Binding="{Binding Summary.Money.CashKept, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Card" Binding="{Binding Summary.Money.Card, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Split: cash part" Binding="{Binding Summary.Money.SplitCash, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Split: card part" Binding="{Binding Summary.Money.SplitCard, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Credit" Binding="{Binding Summary.Money.Credit, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Tag="{x:Static vm:ReportsViewModel.CashierReport}">
+        <TabItem.Header><TextBlock Text="Cashiers" Margin="4,2" /></TabItem.Header>
+        <DataGrid ItemsSource="{Binding CashierRows}" Margin="4">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Cashier" Binding="{Binding Cashier}" ElementStyle="{StaticResource Txt}" Width="*" MinWidth="160" />
+            <DataGridTextColumn Header="Bills" Binding="{Binding Bills}" ElementStyle="{StaticResource Num}" MinWidth="70" />
+            <DataGridTextColumn Header="Net sales" Binding="{Binding Net, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" MinWidth="110" />
+            <DataGridTextColumn Header="Cash kept" Binding="{Binding Money.CashKept, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" MinWidth="110" />
+            <DataGridTextColumn Header="Card" Binding="{Binding Money.Card, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" MinWidth="110" />
+            <DataGridTextColumn Header="Split: cash part" Binding="{Binding Money.SplitCash, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" MinWidth="110" />
+            <DataGridTextColumn Header="Split: card part" Binding="{Binding Money.SplitCard, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" MinWidth="110" />
+            <DataGridTextColumn Header="Credit" Binding="{Binding Money.Credit, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" MinWidth="110" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </TabItem>
+
+      <TabItem Tag="{x:Static vm:ReportsViewModel.ShiftsReport}">
+        <TabItem.Header><TextBlock Text="Shifts" Margin="4,2" /></TabItem.Header>
+        <DockPanel Margin="4">
+          <TextBlock DockPanel.Dock="Top" Style="{StaticResource Note}">
+            <Run Text="{Binding PaymentNote, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" Every shift with a bill in the period, with its figures exactly as closed: these are the Z report figures. An open shift shows zeros." />
+          </TextBlock>
+          <DataGrid ItemsSource="{Binding ShiftRows}" FrozenColumnCount="1">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Shift" Binding="{Binding Row.Shift}" ElementStyle="{StaticResource Txt}" MaxWidth="220" />
+              <DataGridTextColumn Header="Counter" Binding="{Binding Row.Counter}" ElementStyle="{StaticResource Txt}" />
+              <DataGridTextColumn Header="Opened by" Binding="{Binding Row.OpenedBy}" ElementStyle="{StaticResource Txt}" />
+              <DataGridTextColumn Header="Opened" Binding="{Binding Row.OpenedAt, Converter={StaticResource ShopTime}}" ElementStyle="{StaticResource Txt}" />
+              <DataGridTextColumn Header="Closed by" Binding="{Binding ClosedBy}" ElementStyle="{StaticResource Txt}" />
+              <DataGridTextColumn Header="Closed" Binding="{Binding Row.ClosedAt, Converter={StaticResource ShopTime}, ConverterParameter=open}" ElementStyle="{StaticResource Txt}" />
+              <DataGridTextColumn Header="Cash expected" Binding="{Binding Row.CashExpected, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Cash counted" Binding="{Binding Row.CashCounted, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Cash difference" Binding="{Binding Row.CashDifference, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Card expected" Binding="{Binding Row.CardExpected, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Card counted" Binding="{Binding Row.CardCounted, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Card difference" Binding="{Binding Row.CardDifference, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Tag="{x:Static vm:ReportsViewModel.ItemReport}">
+        <TabItem.Header><TextBlock Text="Items" Margin="4,2" /></TabItem.Header>
+        <DockPanel Margin="4">
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+            <TextBox Style="{StaticResource SearchTextBox}" Width="320" Height="36" local:Placeholder.Text="Item name or code"
+                     Text="{Binding ItemSearch, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock Text="Department" Style="{StaticResource Label}" Margin="16,0,6,0" />
+            <ComboBox x:Name="DepartmentBox" Width="220" SelectionChanged="DepartmentChanged" />
+            <TextBlock Text="Items sold in the period (not shelf stock). A scale label counts its weight." Style="{StaticResource Note}"
+                       VerticalAlignment="Center" Margin="16,0,0,0" />
+          </StackPanel>
+          <DataGrid ItemsSource="{Binding ItemRows}">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Item code" Binding="{Binding ItemCode}" ElementStyle="{StaticResource Txt}" MinWidth="110" />
+              <DataGridTextColumn Header="Item" Binding="{Binding ItemName}" ElementStyle="{StaticResource Txt}" Width="*" MinWidth="220" />
+              <DataGridTextColumn Header="Department" Binding="{Binding Department}" ElementStyle="{StaticResource Txt}" MinWidth="120" />
+              <DataGridTextColumn Header="UOM" Binding="{Binding Uom}" ElementStyle="{StaticResource Txt}" />
+              <DataGridTextColumn Header="Sold" Binding="{Binding Sold, StringFormat='#,##0.###'}" ElementStyle="{StaticResource Num}" MinWidth="80" />
+              <DataGridTextColumn Header="Returned" Binding="{Binding Returned, StringFormat='#,##0.###'}" ElementStyle="{StaticResource Num}" MinWidth="80" />
+              <DataGridTextColumn Header="Net quantity" Binding="{Binding Net, StringFormat='#,##0.###'}" ElementStyle="{StaticResource Num}" MinWidth="90" />
+              <DataGridTextColumn Header="Amount" Binding="{Binding Amount, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" MinWidth="100" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Tag="{x:Static vm:ReportsViewModel.DepartmentReport}">
+        <TabItem.Header><TextBlock Text="Departments" Margin="4,2" /></TabItem.Header>
+        <DataGrid ItemsSource="{Binding DepartmentRows}" Margin="4">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Department" Binding="{Binding Name}" ElementStyle="{StaticResource Txt}" Width="*" />
+            <DataGridTextColumn Header="Bills" Binding="{Binding Count}" ElementStyle="{StaticResource Num}" MinWidth="90" />
+            <DataGridTextColumn Header="Amount" Binding="{Binding Amount, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" MinWidth="130" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </TabItem>
+
+      <TabItem Tag="{x:Static vm:ReportsViewModel.CreditReport}">
+        <TabItem.Header><TextBlock Text="Credit customers" Margin="4,2" /></TabItem.Header>
+        <DataGrid ItemsSource="{Binding CreditRows}" Margin="4">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Customer" Binding="{Binding Name}" ElementStyle="{StaticResource Txt}" Width="*" />
+            <DataGridTextColumn Header="Credit sales" Binding="{Binding SalesCount}" ElementStyle="{StaticResource Num}" MinWidth="100" />
+            <DataGridTextColumn Header="Sales amount" Binding="{Binding Sales, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" MinWidth="130" />
+            <DataGridTextColumn Header="Credit returns" Binding="{Binding Returns, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" MinWidth="130" />
+            <DataGridTextColumn Header="Net on account" Binding="{Binding Net, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" MinWidth="130" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </TabItem>
+
+      <TabItem Tag="{x:Static vm:ReportsViewModel.ActivityReport}">
+        <TabItem.Header><TextBlock Text="Activity" Margin="4,2" /></TabItem.Header>
+        <DockPanel Margin="4">
+          <TextBlock DockPanel.Dock="Top" Style="{StaticResource Note}">
+            <Run Text="{Binding PaymentNote, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" Returns, voids, held bills deleted, no-sale drawer opens, reprints, and every supervisor approval with who approved it." />
+          </TextBlock>
+          <DataGrid ItemsSource="{Binding ActivityRows}">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="When" Binding="{Binding At, Converter={StaticResource ShopTime}}" ElementStyle="{StaticResource Txt}" MinWidth="130" />
+              <DataGridTextColumn Header="What" Binding="{Binding What}" ElementStyle="{StaticResource Txt}" MinWidth="140" />
+              <DataGridTextColumn Header="Cashier" Binding="{Binding Cashier}" ElementStyle="{StaticResource Txt}" MinWidth="110" />
+              <DataGridTextColumn Header="Approved by" Binding="{Binding ApprovedBy}" ElementStyle="{StaticResource Txt}" MinWidth="110" />
+              <DataGridTextColumn Header="Bill" Binding="{Binding Bill}" ElementStyle="{StaticResource Txt}" MaxWidth="240" />
+              <DataGridTextColumn Header="Item" Binding="{Binding Item}" ElementStyle="{StaticResource Txt}" MaxWidth="220" />
+              <DataGridTextColumn Header="Amount" Binding="{Binding Amount, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" MinWidth="90" />
+              <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" ElementStyle="{StaticResource Txt}" Width="*" MinWidth="140" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Tag="{x:Static vm:ReportsViewModel.MatchReport}">
+        <TabItem.Header><TextBlock Text="ERPNext match" Margin="4,2" /></TabItem.Header>
+        <DockPanel Margin="4">
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <Button DockPanel.Dock="Left" Style="{StaticResource BarButton}" Content="Check now" local:ButtonIcon.Glyph="&#xE895;"
+                    Command="{Binding LoadMatchCommand}" ToolTip="Reads ERPNext (read-only) for this till's bills over the period" />
+            <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Margin="8,0,0,0"
+                       Text="Needs internet. Reads ERPNext only, never writes. Compares all of this till's bills day by day (the cashier, counter and payment filters do not apply). Totals are before cash rounding. Rows with a difference are highlighted." />
+          </DockPanel>
+          <DataGrid ItemsSource="{Binding MatchRows}" FrozenColumnCount="1">
+            <DataGrid.RowStyle>
+              <Style TargetType="DataGridRow">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Converter={StaticResource MatchProblem}}" Value="True">
+                    <Setter Property="Background" Value="{StaticResource WarnSoft}" />
+                    <Setter Property="Foreground" Value="{StaticResource Warn}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </DataGrid.RowStyle>
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Day" Binding="{Binding Day, StringFormat='yyyy-MM-dd'}" ElementStyle="{StaticResource Txt}" MinWidth="100" />
+              <DataGridTextColumn Header="Till bills" Binding="{Binding TillBills}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Till total" Binding="{Binding TillTotal, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="ERPNext bills" Binding="{Binding ErpBills}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="ERPNext total" Binding="{Binding ErpTotal, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Difference" Binding="{Binding Difference, StringFormat='#,##0.00'}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Not in ERPNext" Binding="{Binding NotInErp}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Not consolidated" Binding="{Binding NotConsolidated}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Change not recorded" Binding="{Binding LostChange}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Only in ERPNext" Binding="{Binding ErpOnly}" ElementStyle="{StaticResource Num}" />
+              <DataGridTextColumn Header="Cancelled in ERPNext" Binding="{Binding CancelledInErp}" ElementStyle="{StaticResource Num}" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+  </Grid>
+</Window>

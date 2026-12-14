@@ -138,6 +138,21 @@ At the end of the day, log out and press "Day End" on the login screen
 DAY END (Z) report then prints every shift since the last Day End, with each
 cashier's sales and counts. Press it again with nothing new for a copy.
 
+REPORTS
+"Reports" on the login screen (next to Day End) or on the sale screen opens
+this till's own sales reports in a separate window. A supervisor PIN is
+needed every time. Selling carries on while it is open; a scan always goes
+to the sale screen. It only reads: nothing changes a bill, a shift or ERPNext.
+Choose the period (Today, This month ...), cashier, counter and payment. Tabs:
+Summary, Sales by type (counter, deliveries, credit, returns), by day / week
+/ month, cashiers, shifts (the Z report figures), items sold, departments,
+credit customers, activity (voids, returns, reprints, approvals) and the
+ERPNext match. A day is the bill's date, so a day can differ from the Z
+report of a shift that ran past midnight. "Export" saves an Excel file in
+C:\TillPOS Reports\ ; "Print summary" prints on the receipt printer. The
+ERPNext match ("Check now") compares the till with ERPNext day by day and
+needs internet; the other tabs work offline.
+
 DELIVERIES
 Scan the order's items, then press "Delivery (F9)" and confirm. A
 DELIVERY INVOICE - NOT PAID prints with the amount to collect (cash

@@ -179,7 +179,7 @@ Dependencies: `Core` ← `Data`, `Erp`, `Printing` ← `Sync` ← `Presentation`
 | `AppHost.cs` | Builds everything: database, stores, ERPNext client, uploader, `TillContext`, and starts `SyncService`. |
 | `SyncService.cs` | Background loop: full sync every 90 s, price check every 15 s, upload soon after each sale or shift change. |
 | `MainWindow.xaml` | Shell window; maps each view model to its view (DataTemplates). |
-| `WpfDialogs.cs` | Implements `IDialogs` (PIN pad, number pad, message boxes, setup, sync status). |
+| `WpfDialogs.cs` | Implements `IDialogs` (PIN pad, number pad, message boxes, setup, sync status, the single Reports window). |
 | `ReceiptOutput.cs`, `RawPrinter.cs` | Sends receipts to the Windows printer (raw ESC/POS), or writes text files when no printer is set. |
 
 ### 6.2 Screens: which file handles which process
@@ -200,6 +200,7 @@ View models are in `src/TillPOS.Presentation`, views in `src/TillPOS.App/Views` 
 | Today's bills (Ctrl+B): view or reprint a copy of today's bills on this till | `TodaysBillsViewModel` | `TodaysBillsDialog` | `ReceiptStore.Since` |
 | Customer (F1): search by name, phone or member card (app barcode scan on the bill); customer on the bill, receipt and invoice; bills, paid and credit from ERPNext (this till's bills offline) | `CustomerViewModel` | `CustomerDialog` | `CustomerStore`, `CustomerHistoryReader` |
 | Credit sales (on account): with a customer on the bill, "Credit" on the payment screen; credit limit checked in ERPNext (refused over it or offline), supervisor PIN, no drawer; uploaded as an unpaid Sales Invoice (not a POS Invoice, not in the POS Closing Shift); its return credits the account; "Credit (on account)" and per-customer lines on the shift and Day End reports | `PaymentViewModel` | `PaymentView` | `CustomerCreditChecker`, `CreditInvoicePayload`, `ShiftReport.CreditCustomers` |
+| Reports (1.7.0, supervisor PIN, logged as `ReportsOpened`): a separate, read-only window over this till's own bills (summary, sales by type, by day/week/month, cashiers, shifts, items, departments, credit customers, activity, ERPNext match), filtered by period, cashier, counter and payment; Excel export to `C:\TillPOS Reports\`, printed summary; scans made while it has focus go to the sale screen (`MainWindow.RouteScan`) | `ReportsViewModel` | `Dialogs/ReportsWindow` (buttons on `LoginView` and `SaleView`) | `SalesReports`, `CreditCustomerReport`, `ErpMatch` + `ErpMatchReader` (read-only), `ReportExcel` (ClosedXML) |
 | Every screen fits the window: below 1280 x 720 the whole window scales down evenly (no scrolling) | `MainWindow.Fit` | `MainWindow` | |
 | Supervisor PIN for protected actions | `SupervisorGate` | `Dialogs/PinDialog` | `Authenticator.Supervisor`, `ApprovalStore` |
 | Sync status (header pill) | `SyncStatusViewModel` | `Dialogs/SyncStatusDialog` | `Uploader` counts, last `PullReport` |
