@@ -184,4 +184,15 @@ public sealed class CatalogStoreTests : IDisposable
         store.SavePosSettings("Test Counter", Profile("Test Counter", "New - S"));
         Assert.Equal("New - S", store.LoadPosSettings("Test Counter")!.Warehouse);
     }
+
+    [Theory]
+    [InlineData("BOX", 30)]
+    [InlineData("Box", 30)]
+    [InlineData("NOS", 1)]
+    public void Conversion_factor_is_found_whatever_the_units_capitals(string uom, int factor)
+    {
+        store.UpsertItems([new ItemSnapshot(new Item("CUP", "Cupcake", "Food", null, "Nos", false, true), [], [new ItemUom("CUP", "Box", 30m)], [])]);
+        Assert.Equal(factor, new SqliteCatalog(temp.Db).ConversionFactor("CUP", uom));
+        Assert.Null(new SqliteCatalog(temp.Db).ConversionFactor("CUP", "Set"));
+    }
 }

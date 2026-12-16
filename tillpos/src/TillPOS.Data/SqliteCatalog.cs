@@ -61,9 +61,9 @@ public sealed class SqliteCatalog : ICatalog
     {
         var item = FindItem(itemCode);
         if (item is null) return null;
-        if (item.StockUom == uom) return 1m;
+        if (UomName.Same(item.StockUom, uom)) return 1m;
         using var c = db.Open();
-        return c.Query("SELECT conversion_factor FROM item_uom WHERE item_code = @c AND uom = @u",
+        return c.Query("SELECT conversion_factor FROM item_uom WHERE item_code = @c AND uom = @u COLLATE NOCASE",
             r => (decimal?)Dec(r, 0), ("@c", itemCode), ("@u", uom)).FirstOrDefault();
     }
 

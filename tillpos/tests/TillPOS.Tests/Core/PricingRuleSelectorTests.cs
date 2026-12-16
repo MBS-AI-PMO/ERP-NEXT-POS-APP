@@ -167,4 +167,12 @@ public class PricingRuleSelectorTests
         var blank = new AppliedRule("R-DRAFT", RuleKind.Rate, 0m) { ForUnitOfSale = true };
         Assert.Equal(M("4.50"), LineMath.RateAfterRule(M("4.50"), 1m, blank, new MoneySettings()));
     }
+
+    [Fact]
+    public void A_rule_row_matches_its_unit_whatever_the_capitals()
+    {
+        catalog.Rules.Add(RateFor("R-BOX", "BOX", "14.50"));
+        Assert.True(SelectIn("Box", M("15.99"), 4m)!.ForUnitOfSale);
+        Assert.Null(SelectIn("Nos", M("4.50"), 1m));
+    }
 }

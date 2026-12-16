@@ -12,11 +12,11 @@ public sealed class PriceResolver(ICatalog catalog)
             .Where(p => (p.ValidFrom is null || p.ValidFrom <= date) && (p.ValidUpto is null || p.ValidUpto >= date))
             .ToList();
 
-        var exact = Latest(valid.Where(p => UomOf(p, item) == uom));
+        var exact = Latest(valid.Where(p => UomName.Same(UomOf(p, item), uom)));
         if (exact is not null) return exact.PriceListRate;
-        if (uom == item.StockUom) return null;
+        if (UomName.Same(uom, item.StockUom)) return null;
 
-        var stock = Latest(valid.Where(p => UomOf(p, item) == item.StockUom));
+        var stock = Latest(valid.Where(p => UomName.Same(UomOf(p, item), item.StockUom)));
         return stock is null ? null : stock.PriceListRate * conversionFactor;
     }
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using TillPOS.Core.Catalog;
 
 namespace TillPOS.Core.Pricing;
 
@@ -28,7 +29,7 @@ public sealed record PricingRule(
 
     /// <summary>The rows that apply to an item sold in <paramref name="uom"/>.</summary>
     public IEnumerable<RuleRow> RowsFor(string uom) =>
-        (Rows ?? Targets.Select(t => new RuleRow(t, null))).Where(r => string.IsNullOrEmpty(r.Uom) || r.Uom == uom);
+        (Rows ?? Targets.Select(t => new RuleRow(t, null))).Where(r => string.IsNullOrEmpty(r.Uom) || UomName.Same(r.Uom, uom));
 }
 
 /// <summary>One row of a Pricing Rule: its item code / item group / brand and the unit it is limited to (null = any).</summary>

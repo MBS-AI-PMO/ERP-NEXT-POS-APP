@@ -43,8 +43,8 @@ public sealed class InMemoryCatalog : ICatalog
     {
         var item = FindItem(itemCode);
         if (item is null) return null;
-        if (item.StockUom == uom) return 1m;
-        return Uoms.FirstOrDefault(u => u.ItemCode == itemCode && u.Uom == uom)?.ConversionFactor;
+        if (UomName.Same(item.StockUom, uom)) return 1m;
+        return Uoms.FirstOrDefault(u => u.ItemCode == itemCode && UomName.Same(u.Uom, uom))?.ConversionFactor;
     }
 
     public IReadOnlyList<ItemPrice> PricesFor(string itemCode) => Prices.Where(p => p.ItemCode == itemCode).ToList();
