@@ -196,6 +196,11 @@ public sealed class LoginViewModel : ObservableObject
         }
 
         var cashier = ctx.Authenticator.Login(typed);
+        if (cashier is null && ctx.Authenticator.HasReportsPin() && ctx.Authenticator.Reports(typed) is not null)
+        {
+            Message = "This PIN only opens Reports.";
+            return;
+        }
         if (cashier is null)
         {
             ctx.LoginLimiter.Failed();

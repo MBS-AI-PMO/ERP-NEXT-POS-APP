@@ -12,6 +12,9 @@ public sealed record CashierFeedResult(int Stored, int Skipped, int SharedPins);
 
 public sealed class CashierFeed(SyncContext ctx, CashierStore cashiers) : ISyncFeed
 {
+    private const string ReportsOnlyField = "custom_reports_only";
+    private static readonly string[] Fields = ["name", "cashier_name", "user", "pin", "is_supervisor", "enabled"];
+
     public string Name => "POS Cashier";
 
     public CashierFeedResult? LastResult { get; private set; }
@@ -21,8 +24,7 @@ public sealed class CashierFeed(SyncContext ctx, CashierStore cashiers) : ISyncF
         IReadOnlyList<JsonElement> rows;
         try
         {
-            rows = await ctx.Erp.GetListAsync(new ListQuery("POS Cashier",
-                ["name", "cashier_name", "user", "pin", "is_supervisor", "enabled"], [], "name asc", 0, 0), ct);
+            rows = await RowsAsync(ct);
         }
         catch (ErpException ex) when (ex.StatusCode == 404 || ex.ExcType == "DoesNotExistError")
         {
@@ -43,7 +45,11 @@ public sealed class CashierFeed(SyncContext ctx, CashierStore cashiers) : ISyncF
             pinUses[pin] = pinUses.GetValueOrDefault(pin) + 1;
             var id = row.Str("name");
             var hash = existing.TryGetValue(id, out var old) && PinHasher.Verify(pin, old.PinHash) ? old.PinHash : PinHasher.Hash(pin);
-            list.Add(new Cashier(id, row.StrOrNull("cashier_name") ?? id, row.StrOrNull("user"), hash, row.Bool("is_supervisor"), row.Bool("enabled")));
+            list.Add(new Cashier(id, row.StrOrNull("cashier_name") ?? id, row.StrOrNull("user"), hash, row.Bool("is_supervisor"), row.Bool("enabled"))
+            {
+                // No box in the answer: an entry keeps what it was, so a Reports PIN never turns into a cashier's.
+                ReportsOnly = row.TryGetProperty(ReportsOnlyField, out _) ? row.Bool(ReportsOnlyField) : old?.ReportsOnly ?? false,
+            });
         }
         if (list.Count == 0 && (rows.Count > 0 || existing.Count > 0))
             throw new InvalidOperationException(
@@ -51,5 +57,19 @@ public sealed class CashierFeed(SyncContext ctx, CashierStore cashiers) : ISyncF
         cashiers.ReplaceAll(list);
         LastResult = new CashierFeedResult(list.Count, skipped, pinUses.Count(p => p.Value > 1));
         return list.Count;
+    }
+
+    /// <summary>The list with the "Reports only" box (1.7.3). An ERPNext without that field refuses the whole query ("Field not
+    /// permitted in query"), so it is asked again without it: cashiers and PIN changes keep arriving.</summary>
+    private async Task<IReadOnlyList<JsonElement>> RowsAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await ctx.Erp.GetListAsync(new ListQuery(Name, [.. Fields, ReportsOnlyField], [], "name asc", 0, 0), ct);
+        }
+        catch (ErpException ex) when (ex.Message.Contains(ReportsOnlyField, StringComparison.Ordinal))
+        {
+            return await ctx.Erp.GetListAsync(new ListQuery(Name, Fields, [], "name asc", 0, 0), ct);
+        }
     }
 }

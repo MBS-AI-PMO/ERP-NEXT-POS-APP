@@ -62,6 +62,37 @@ public sealed class ReportsViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Once_there_is_a_reports_pin_a_supervisor_pin_no_longer_opens_reports()
+    {
+        f.ExtraCashiers.Add(PresentationFixture.ReportsEntry);
+        f.Dialogs.Pins.Enqueue("9999");
+        await ReportsViewModel.OpenAsync(f.Ctx, f.Session);
+        Assert.Empty(f.Dialogs.Reports);
+        Assert.Equal("That is not the Reports PIN.", Assert.Single(f.Dialogs.Infos));
+        Assert.DoesNotContain(Approvals(f.Ctx), a => a.Action == ApprovalAction.ReportsOpened);
+
+        f.Dialogs.Pins.Enqueue("7777");
+        await ReportsViewModel.OpenAsync(f.Ctx, f.Session);
+        await Assert.Single(f.Dialogs.Reports).LoadTask;
+        Assert.Equal("reports", Assert.Single(Approvals(f.Ctx), a => a.Action == ApprovalAction.ReportsOpened).SupervisorId);
+    }
+
+    [Fact]
+    public async Task The_reports_pin_approves_nothing_else_and_does_not_log_in()
+    {
+        f.ExtraCashiers.Add(PresentationFixture.ReportsEntry);
+        f.Dialogs.Pins.Enqueue("7777");
+        Assert.Null(await new SupervisorGate(f.Ctx, f.Session).ApproveAsync(ApprovalAction.BillVoid, "Void bill"));
+
+        var session = new SessionState();
+        var login = new LoginViewModel(f.Ctx, session, () => "sale");
+        foreach (var d in "7777") login.DigitCommand.Execute(d.ToString());
+        login.LoginCommand.Execute(null);
+        Assert.Null(session.Cashier);
+        Assert.Equal("This PIN only opens Reports.", login.Message);
+    }
+
+    [Fact]
     public async Task Opening_with_no_pin_does_nothing()
     {
         await ReportsViewModel.OpenAsync(f.Ctx, f.Session);

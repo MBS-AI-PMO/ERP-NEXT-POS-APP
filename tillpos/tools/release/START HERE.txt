@@ -88,8 +88,9 @@ EVERY DAY
 
 REPORTS
 "Reports" on the login screen (next to Day End) or on the sale screen opens
-this till's own sales reports in a separate window. A supervisor PIN is
-needed each time it is opened. Selling carries on while it is open; it has
+this till's own sales reports in a separate window. A PIN is needed each
+time it is opened: the Reports PIN, or a supervisor's PIN while the shop has
+no Reports PIN. Selling carries on while it is open; it has
 its own taskbar button and can go behind the sale screen, and a scan goes to
 the till screen as usual. It only reads: nothing changes a bill, a shift or
 ERPNext.
@@ -135,6 +136,15 @@ the "Offer" column within about 90 seconds of saving the rule.
 NEW CASHIERS / PIN CHANGES
 Done in ERPNext (POS Cashier list). The till picks them up within about
 90 seconds; no restart needed.
+
+REPORTS PIN
+In the POS Cashier list add an entry (e.g. "Reports") with its own PIN, tick
+"Reports only" and "Enabled". From then on only that PIN opens Reports, on
+every till; supervisor PINs do not. It opens nothing else: no login, returns,
+approvals or Day End. Use a PIN that no cashier has. Add it only when every
+till runs 1.7.3 or later: older versions treat it as a normal cashier.
+Close the Reports window when finished: while it is open, pressing "Reports"
+shows it again without a PIN.
 
 IF SOMETHING GOES WRONG
 Send the file C:\ProgramData\TillPOS\errors.log (if it exists), a photo

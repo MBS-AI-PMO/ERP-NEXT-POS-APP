@@ -49,4 +49,22 @@ public sealed class SecurityStoresTests : IDisposable
 
         Assert.Equal(["1", "3"], store.ByShift("S1").Select(a => a.Id));
     }
+
+    [Fact]
+    public void Reports_only_is_kept_and_is_off_for_cashiers_stored_before_it_existed()
+    {
+        var store = new CashierStore(temp.Db);
+        store.ReplaceAll([new Cashier("r", "Reports", null, "h1", false, true) { ReportsOnly = true }]);
+        Assert.True(Assert.Single(store.All()).ReportsOnly);
+
+        using (var c = temp.Db.Open())
+        {
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = """UPDATE cashier SET json = '{"Id":"a","Name":"Ana","User":null,"PinHash":"h","IsSupervisor":true,"Enabled":true}'""";
+            cmd.ExecuteNonQuery();
+        }
+        var old = Assert.Single(store.All());
+        Assert.False(old.ReportsOnly);
+        Assert.True(old.IsSupervisor);
+    }
 }

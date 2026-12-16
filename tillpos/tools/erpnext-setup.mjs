@@ -88,6 +88,14 @@ const cashierDoctype = {
 };
 if (await exists('DocType', 'POS Cashier')) console.log('ok   DocType POS Cashier exists');
 else { await call('POST', '/api/resource/DocType', cashierDoctype); console.log('made DocType POS Cashier'); }
+// 1.7.3: a PIN that opens the till's Reports window and nothing else. Added as a Custom Field, so lists made before it get it too.
+if (await exists('Custom Field', 'POS Cashier-custom_reports_only')) console.log('ok   Custom Field POS Cashier-custom_reports_only exists');
+else {
+  await call('POST', '/api/resource/Custom Field', { doctype: 'Custom Field', dt: 'POS Cashier', fieldname: 'custom_reports_only', label: 'Reports only',
+    fieldtype: 'Check', insert_after: 'is_supervisor', in_list_view: 1,
+    description: 'This PIN opens Reports on the tills and nothing else. While one is enabled, supervisor PINs do not open Reports. Tills need 1.7.3.' });
+  console.log('made Custom Field POS Cashier-custom_reports_only');
+}
 
 // Optional cashiers from the config: "Cashiers": [{ "cashier_name": "...", "pin": "1234", "is_supervisor": 0, "user": "..." }]
 for (const c of cfg.Cashiers ?? []) {

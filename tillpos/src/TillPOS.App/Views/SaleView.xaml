@@ -204,7 +204,7 @@
         </Grid>
         <!-- Update prices: fetches prices changed in ERPNext now and re-prices the open bill (they also arrive by themselves
              every ~15 s). -->
-        <!-- Reports (supervisor PIN): opens in its own window, so selling carries on. Not focusable, like the buttons below. -->
+        <!-- Reports (Reports PIN): opens in its own window, so selling carries on. Not focusable, like the buttons below. -->
         <Grid Grid.Row="3">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
           <Button Grid.Column="0" Focusable="False" Style="{StaticResource SecondaryButton}" Height="42" MinHeight="42" Margin="4,4,4,0" FontSize="15" FontWeight="SemiBold"
@@ -213,7 +213,7 @@
           <Button Grid.Column="1" Focusable="False" Style="{StaticResource SecondaryButton}" Height="42" MinHeight="42" Margin="0,4,4,0" FontSize="13"
                   Padding="10,0" Foreground="{StaticResource Accent}" FontWeight="SemiBold" local:ButtonIcon.Glyph="&#xE9F9;" local:ButtonIcon.Size="15"
                   Content="Reports" Command="{Binding ReportsCommand}"
-                  ToolTip="This till's own sales reports (supervisor PIN), in a separate window" />
+                  ToolTip="This till's own sales reports (Reports PIN), in a separate window" />
         </Grid>
         <UniformGrid Grid.Row="4" Columns="4" Margin="0,4,0,0">
           <UniformGrid.Resources>

@@ -73,7 +73,7 @@ Permissions: System Manager full; `TillPOS Device` read and create.
 
 ## 6. Cashiers: DocType "POS Cashier" (new, custom)
 
-Fields: `cashier_name` (Data), `user` (Link → User; the cashier's ERPNext user, written to `posa_cashier`), `pin` (Data, **Permission Level 1**, 4–6 digits, unique), `is_supervisor` (Check), `enabled` (Check). Level 1 is readable by System Manager and `TillPOS Device` only, so other users can't see PINs. The till stores only salted hashes.
+Fields: `cashier_name` (Data), `user` (Link → User; the cashier's ERPNext user, written to `posa_cashier`), `pin` (Data, **Permission Level 1**, 4–6 digits, unique), `is_supervisor` (Check), `custom_reports_only` (Check, custom field, till 1.7.3: the PIN opens Reports only), `enabled` (Check). Level 1 is readable by System Manager and `TillPOS Device` only, so other users can't see PINs. The till stores only salted hashes.
 
 Add every cashier and supervisor. The test PINs in the field builds stop working as soon as this list syncs.
 

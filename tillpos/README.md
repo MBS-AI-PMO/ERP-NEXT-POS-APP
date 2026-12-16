@@ -83,7 +83,7 @@ Dev is a copy of production. These were created by `tools/erpnext-setup.mjs`:
 
 - **POS Profiles** (counters): *Al Ain Counter 1*, *Al Ain Counter 2*, *Test Counter*.
 - Custom fields: `POS Invoice-custom_till`, `POS Opening Shift-custom_offline_id`, `POS Closing Shift-custom_offline_id`.
-- DocType **POS Cashier**: cashier name, linked user, **PIN**, supervisor flag, enabled.
+- DocType **POS Cashier**: cashier name, linked user, **PIN**, supervisor flag, *Reports only* (1.7.3, custom field `custom_reports_only`), enabled.
 - DocType **TillPOS Approval**: the log of supervisor actions sent by the tills.
 - Mode of Payment **Rounding**: no longer used from 1.7.1 (a card bill is sent paid by card at its rounded total); bills uploaded before keep their Rounding rows.
 - Test cashiers **Sandbox Cashier** and **Sandbox Supervisor**. Ask the owner for their PINs. Never use real cashiers' PINs.
@@ -200,7 +200,7 @@ View models are in `src/TillPOS.Presentation`, views in `src/TillPOS.App/Views` 
 | Today's bills (Ctrl+B): view or reprint a copy of today's bills on this till | `TodaysBillsViewModel` | `TodaysBillsDialog` | `ReceiptStore.Since` |
 | Customer (F1): search by name, phone or member card (app barcode scan on the bill); customer on the bill, receipt and invoice; bills, paid and credit from ERPNext (this till's bills offline) | `CustomerViewModel` | `CustomerDialog` | `CustomerStore`, `CustomerHistoryReader` |
 | Credit sales (on account): with a customer on the bill, "Credit" on the payment screen; credit limit checked in ERPNext (refused over it or offline), supervisor PIN, no drawer; uploaded as an unpaid Sales Invoice (not a POS Invoice, not in the POS Closing Shift); its return credits the account; "Credit (on account)" and per-customer lines on the shift and Day End reports | `PaymentViewModel` | `PaymentView` | `CustomerCreditChecker`, `CreditInvoicePayload`, `ShiftReport.CreditCustomers` |
-| Reports (1.7.0, supervisor PIN, logged as `ReportsOpened`): a separate, read-only window over this till's own bills (summary, sales by type, by day/week/month, cashiers, shifts, items, departments, credit customers, activity, ERPNext match), filtered by period, cashier, counter and payment; Excel export to `C:\TillPOS Reports\`, printed summary; scans made while it has focus go to the sale screen (`MainWindow.RouteScan`) | `ReportsViewModel` | `Dialogs/ReportsWindow` (buttons on `LoginView` and `SaleView`) | `SalesReports`, `CreditCustomerReport`, `ErpMatch` + `ErpMatchReader` (read-only), `ReportExcel` (ClosedXML) |
+| Reports (1.7.0; from 1.7.3 the Reports PIN, or a supervisor PIN while there is none; logged as `ReportsOpened`): a separate, read-only window over this till's own bills (summary, sales by type, by day/week/month, cashiers, shifts, items, departments, credit customers, activity, ERPNext match), filtered by period, cashier, counter and payment; Excel export to `C:\TillPOS Reports\`, printed summary; scans made while it has focus go to the sale screen (`MainWindow.RouteScan`) | `ReportsViewModel` | `Dialogs/ReportsWindow` (buttons on `LoginView` and `SaleView`) | `SalesReports`, `CreditCustomerReport`, `ErpMatch` + `ErpMatchReader` (read-only), `ReportExcel` (ClosedXML) |
 | Every screen fits the window: below 1280 x 720 the whole window scales down evenly (no scrolling) | `MainWindow.Fit` | `MainWindow` | |
 | Supervisor PIN for protected actions | `SupervisorGate` | `Dialogs/PinDialog` | `Authenticator.Supervisor`, `ApprovalStore` |
 | Sync status (header pill) | `SyncStatusViewModel` | `Dialogs/SyncStatusDialog` | `Uploader` counts, last `PullReport` |
@@ -289,7 +289,7 @@ Never edit a real till's database by hand. Fix data through **Upload problems** 
 
 ## 8. Cashiers and PINs
 
-- Cashiers are maintained **in ERPNext** in the **POS Cashier** list: name, linked user, PIN (4–6 digits), *Is Supervisor*, *Enabled*.
+- Cashiers are maintained **in ERPNext** in the **POS Cashier** list: name, linked user, PIN (4–6 digits), *Is Supervisor*, *Reports only*, *Enabled*.
 - The PIN field is at permission level 1, so only roles allowed level 1 (System Manager, the till role) can see it.
 - The till downloads the list with each full sync (about every 90 s). New cashiers and PIN changes work **without a restart**.
 - On the till, PINs are stored only as hashes: PBKDF2-SHA256, 10,000 rounds, random salt (`PinHasher` in `src/TillPOS.Core/Security/Security.cs`). A PIN can't be read back from the till.
@@ -305,6 +305,7 @@ Never edit a real till's database by hand. Fix data through **Upload problems** 
   - changing or cancelling deliveries;
   - settings and upload mode;
   - Upload problems actions.
+- **Reports PIN** (1.7.3, `SupervisorGate.ApproveReportsAsync`): an enabled POS Cashier entry with *Reports only* opens the Reports window and nothing else, and while one exists supervisor PINs do not open it. An ERPNext without the field still syncs its cashiers (`CashierFeed` asks again without it); then supervisors open Reports.
 
   Every approval, and every wrong supervisor PIN, is logged and uploaded as a **TillPOS Approval**.
 - **Checking a PIN problem:**

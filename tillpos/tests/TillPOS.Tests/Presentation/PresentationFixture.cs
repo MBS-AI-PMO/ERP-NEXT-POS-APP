@@ -78,7 +78,7 @@ public sealed class PresentationFixture : IDisposable
                 _ => throw new InvalidOperationException($"The POS settings of {profile} are not downloaded yet."),
             },
             text => Catalog.Items.Where(i => i.ItemName.Contains(text, StringComparison.OrdinalIgnoreCase)).ToList(),
-            new Authenticator(() => [Simran, Sup]), new PinAttemptLimiter(() => Clock.Now), new PinAttemptLimiter(() => Clock.Now),
+            new Authenticator(() => [Simran, Sup, .. ExtraCashiers]), new PinAttemptLimiter(() => Clock.Now), new PinAttemptLimiter(() => Clock.Now),
             new ShiftStore(db), receipts, new ApprovalStore(db), new CatalogStore(db),
             Clock, Output, Navigator, Dialogs, ShowReceiptPreview: true, new HeldCartStore(db))
         {
@@ -92,6 +92,12 @@ public sealed class PresentationFixture : IDisposable
                 : Task.FromException<TillPOS.Core.Customers.CustomerHistory>(new HttpRequestException("ERPNext is not there in tests")),
         };
     }
+
+    /// <summary>More entries in the till's cashier list.</summary>
+    public List<Cashier> ExtraCashiers { get; } = [];
+
+    /// <summary>The "Reports only" entry, PIN 7777.</summary>
+    public static readonly Cashier ReportsEntry = new("reports", "Reports", null, PinHasher.Hash("7777"), false, true) { ReportsOnly = true };
 
     /// <summary>A shift opened at 08:00 with a 200 float at <paramref name="counter"/> (default: Counter 2), joined by Simran.</summary>
     public void LogInWithOpenShift(CounterSettings? counter = null)

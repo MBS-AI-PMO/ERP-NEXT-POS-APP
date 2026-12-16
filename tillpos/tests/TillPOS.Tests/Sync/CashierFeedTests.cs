@@ -122,4 +122,55 @@ public sealed class CashierFeedTests : IDisposable
 
         Assert.Equal(new CashierFeedResult(3, 1, 1), feed.LastResult);
     }
+
+    // ---- 1.7.3: the "Reports only" box, which ERPNext may not have yet ----
+
+    private static ErpException FieldMissing() => new(417, "Field not permitted in query: custom_reports_only", "DataError");
+
+    private void ReportsRow() => erp.AddRow("POS Cashier", new()
+    {
+        ["name"] = "reports", ["cashier_name"] = "Reports", ["user"] = null, ["pin"] = "7777", ["is_supervisor"] = 0, ["enabled"] = 1,
+        ["custom_reports_only"] = 1,
+    });
+
+    [Fact]
+    public async Task The_reports_only_box_is_downloaded()
+    {
+        Row("simran", "1234");
+        ReportsRow();
+        await feed.RunAsync(default);
+        Assert.Equal(["reports"], cashiers.All().Where(c => c.ReportsOnly).Select(c => c.Id));
+    }
+
+    [Fact]
+    public async Task Cashiers_still_download_when_erpnext_has_no_reports_only_box()
+    {
+        Row("simran", "1234");
+        erp.Fail = q => q.Doctype == "POS Cashier" && q.Fields.Contains("custom_reports_only") ? FieldMissing() : null;
+
+        Assert.Equal(1, await feed.RunAsync(default));
+        Assert.False(Assert.Single(cashiers.All()).ReportsOnly);
+    }
+
+    [Fact]
+    public async Task A_reports_pin_never_turns_into_a_cashier_when_the_box_disappears()
+    {
+        Row("simran", "1234");
+        ReportsRow();
+        await feed.RunAsync(default);
+        erp.Fail = q => q.Doctype == "POS Cashier" && q.Fields.Contains("custom_reports_only") ? FieldMissing() : null;
+
+        await feed.RunAsync(default);
+
+        Assert.Equal(["reports"], cashiers.All().Where(c => c.ReportsOnly).Select(c => c.Id));
+    }
+
+    [Fact]
+    public async Task Any_other_refusal_is_reported_and_keeps_the_local_list()
+    {
+        KeepLocal();
+        erp.Fail = q => q.Doctype == "POS Cashier" ? new ErpException(403, "Not permitted", "PermissionError") : null;
+        await Assert.ThrowsAsync<ErpException>(() => feed.RunAsync(default));
+        Assert.Equal("kept", Assert.Single(cashiers.All()).Id);
+    }
 }

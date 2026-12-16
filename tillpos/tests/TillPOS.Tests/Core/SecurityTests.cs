@@ -67,4 +67,44 @@ public class SecurityTests
         var auth = new Authenticator(() => [new Cashier("bad", "Bad", null, "pbkdf2-sha256$0$x$y", false, true), C("ben", "2222")]);
         Assert.Equal("ben", auth.Login("2222")!.Id);
     }
+
+    // ---- 1.7.3: a PIN that opens Reports and nothing else ----
+
+    private static Cashier ReportsEntry(string pin, bool supervisor = false, bool enabled = true) =>
+        C("reports", pin, supervisor, enabled) with { ReportsOnly = true };
+
+    [Fact]
+    public void A_reports_only_pin_neither_logs_in_nor_approves()
+    {
+        var auth = new Authenticator(() => [C("ana", "1111"), ReportsEntry("7777", supervisor: true)]);   // both boxes ticked
+        Assert.Null(auth.Login("7777"));
+        Assert.Null(auth.Supervisor("7777"));
+        Assert.Equal("reports", auth.Reports("7777")!.Id);
+    }
+
+    [Fact]
+    public void Once_a_reports_pin_exists_only_it_opens_reports()
+    {
+        var auth = new Authenticator(() => [C("ana", "1111"), C("sup", "5555", supervisor: true), ReportsEntry("7777")]);
+        Assert.Null(auth.Reports("5555"));
+        Assert.Null(auth.Reports("1111"));
+        Assert.Equal("sup", auth.Supervisor("5555")!.Id);      // everything else stays with the supervisor
+    }
+
+    [Fact]
+    public void Without_an_enabled_reports_pin_supervisors_open_reports()
+    {
+        var auth = new Authenticator(() => [C("ana", "1111"), C("sup", "5555", supervisor: true), ReportsEntry("7777", enabled: false)]);
+        Assert.Equal("sup", auth.Reports("5555")!.Id);
+        Assert.Null(auth.Reports("1111"));
+        Assert.Null(auth.Reports("7777"));
+    }
+
+    [Fact]
+    public void A_reports_pin_shared_with_a_cashier_opens_nothing()
+    {
+        var auth = new Authenticator(() => [C("ana", "7777"), ReportsEntry("7777")]);
+        Assert.Null(auth.Reports("7777"));
+        Assert.Null(auth.Login("7777"));
+    }
 }

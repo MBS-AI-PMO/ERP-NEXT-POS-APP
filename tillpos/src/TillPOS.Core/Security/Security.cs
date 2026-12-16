@@ -10,7 +10,12 @@ public enum ApprovalAction { LineVoid, BillVoid, ReturnWithoutReceipt, ReturnOve
     ReturnOldReceipt, UploadModeChange, UploadIncludeHistory, UploadRetry, UploadMarkHandled, UploadUnhandle,
     ReturnCrossTillOffline, ShiftClose, DeliveryChange, DeliveryCancel, CreditSale, ReportsOpened }
 
-public sealed record Cashier(string Id, string Name, string? User, string PinHash, bool IsSupervisor, bool Enabled);
+public sealed record Cashier(string Id, string Name, string? User, string PinHash, bool IsSupervisor, bool Enabled)
+{
+    /// <summary>"Reports only" in ERPNext's POS Cashier list: this PIN opens the Reports window and nothing else (no login, no
+    /// approvals, even when Is Supervisor is ticked too).</summary>
+    public bool ReportsOnly { get; init; }
+}
 
 public sealed record ApprovalRecord(
     string Id,
@@ -66,7 +71,17 @@ public static class PinHasher
 /// <summary>PIN login against the synced cashier list. A PIN shared by two enabled cashiers logs nobody in.</summary>
 public sealed class Authenticator(Func<IReadOnlyList<Cashier>> cashiers)
 {
-    public Cashier? Login(string pin)
+    /// <summary>The cashier with this PIN; null for a "Reports only" PIN, which opens nothing but Reports.</summary>
+    public Cashier? Login(string pin) => Match(pin) is { ReportsOnly: false } cashier ? cashier : null;
+
+    /// <summary>Who this PIN opens Reports for: once the list has an enabled "Reports only" entry, only such a PIN; until then a
+    /// supervisor's, so nobody is locked out.</summary>
+    public Cashier? Reports(string pin) =>
+        HasReportsPin() ? Match(pin) is { ReportsOnly: true } entry ? entry : null : Supervisor(pin);
+
+    public bool HasReportsPin() => cashiers().Any(c => c is { Enabled: true, ReportsOnly: true });
+
+    private Cashier? Match(string pin)
     {
         if (!PinHasher.IsValidPin(pin)) return null;
         var matches = cashiers().Where(c => c.Enabled && PinHasher.Verify(pin, c.PinHash)).Take(2).ToList();

@@ -104,14 +104,14 @@ public sealed class ReportsViewModel : ObservableObject
         OpenFolderCommand = new RelayCommand(OpenFolder);
     }
 
-    /// <summary>Asks for a supervisor PIN (whoever is logged in), logs the opening as <see cref="ApprovalAction.ReportsOpened"/>,
+    /// <summary>Asks for the Reports PIN, or a supervisor's while ERPNext has none (whoever is logged in), logs the opening as <see cref="ApprovalAction.ReportsOpened"/>,
     /// and shows the Reports window with today's figures loading. A wrong or no PIN shows nothing.</summary>
     public static async Task OpenAsync(TillContext ctx, SessionState session)
     {
         // Already open: brought to the front as it is (no PIN, no second view model, nothing loaded again).
         if (ctx.Dialogs.BringReportsToFront()) return;
         var gate = new SupervisorGate(ctx, session);
-        if (await gate.ApproveBySupervisorAsync(ApprovalAction.ReportsOpened, "Open reports") is not { } supervisor) return;
+        if (await gate.ApproveReportsAsync() is not { } supervisor) return;
         var vm = new ReportsViewModel(ctx, supervisor, () => ctx.Clock.Now, ctx.ReportExporter ?? NoExporter.Instance);
         vm.Refresh();
         ctx.Dialogs.ShowReports(vm);
