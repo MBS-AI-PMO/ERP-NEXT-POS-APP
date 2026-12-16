@@ -97,7 +97,7 @@ public sealed class SqliteCatalog : ICatalog
             r => JsonSerializer.Deserialize<SalesTaxTemplate>(r.GetString(0)), ("@n", name)).FirstOrDefault();
     }
 
-    /// <summary>Name search: every typed word must prefix-match a word of the item name.
+    /// <summary>Finds items by exact code or barcode first, then by name (every typed word must prefix-match a word of it), then by the start of the code.
     /// Disabled and non-sales items are excluded before the limit is applied.</summary>
     public IReadOnlyList<Item> Search(string text, int limit = 20)
     {
@@ -105,14 +105,30 @@ public sealed class SqliteCatalog : ICatalog
             .Select(t => "\"" + t.Replace("\"", "\"\"") + "\"*")
             .ToList();
         if (tokens.Count == 0) return [];
+        const string columns = "i.item_code, i.item_name, i.item_group, i.brand, i.stock_uom, i.disabled, i.is_sales_item";
+        var typed = text.Trim();
         using var c = db.Open();
-        return c.Query($"""
-            SELECT i.item_code, i.item_name, i.item_group, i.brand, i.stock_uom, i.disabled, i.is_sales_item
+        var exact = c.Query($"""
+            SELECT {columns} FROM item i
+            WHERE (i.item_code = @t COLLATE NOCASE OR i.item_code IN (SELECT item_code FROM item_barcode WHERE barcode = @t))
+              AND i.disabled = 0 AND i.is_sales_item = 1
+            ORDER BY i.item_code
+            LIMIT @l
+            """, ReadItem, ("@t", typed), ("@l", limit));
+        var byName = c.Query($"""
+            SELECT {columns}
             FROM item_fts JOIN item i ON i.id = item_fts.rowid
             WHERE item_fts MATCH @q AND i.disabled = 0 AND i.is_sales_item = 1
             ORDER BY item_fts.rank
             LIMIT @l
             """, ReadItem, ("@q", string.Join(' ', tokens)), ("@l", limit));
+        var byCode = c.Query($"""
+            SELECT {columns} FROM item i
+            WHERE substr(i.item_code, 1, length(@t)) = @t COLLATE NOCASE AND i.disabled = 0 AND i.is_sales_item = 1
+            ORDER BY i.item_code
+            LIMIT @l
+            """, ReadItem, ("@t", typed), ("@l", limit));
+        return exact.Concat(byName).Concat(byCode).DistinctBy(i => i.ItemCode).Take(limit).ToList();
     }
 
     private static Item ReadItem(SqliteDataReader r) =>

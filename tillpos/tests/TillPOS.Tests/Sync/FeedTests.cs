@@ -139,7 +139,7 @@ public sealed class FeedTests : IDisposable
     }
 
     [Fact]
-    public async Task Reconcile_runs_at_most_once_a_day()
+    public async Task Reconcile_runs_at_most_once_an_hour()
     {
         var now = new DateTimeOffset(2026, 10, 5, 8, 0, 0, TimeSpan.Zero);
         erp.AddRow("Item", new() { ["name"] = "KEEP", ["modified"] = T1 });
@@ -147,9 +147,12 @@ public sealed class FeedTests : IDisposable
         await new ReconcileFeed(ctx, () => now).RunAsync(default);
         var callsAfterFirst = erp.ListCalls.Count;
 
-        await new ReconcileFeed(ctx, () => now.AddHours(5)).RunAsync(default);
+        await new ReconcileFeed(ctx, () => now.AddMinutes(59)).RunAsync(default);
 
         Assert.Equal(callsAfterFirst, erp.ListCalls.Count);
+
+        await new ReconcileFeed(ctx, () => now.AddMinutes(61)).RunAsync(default);
+        Assert.True(erp.ListCalls.Count > callsAfterFirst);
     }
 
     [Fact]
@@ -283,5 +286,84 @@ public sealed class FeedTests : IDisposable
         await new ReconcileFeed(ctx, () => now).RunAsync(default);
 
         Assert.NotEmpty(erp.ListCalls);
+    }
+
+    // ---- 1.7.4: an item renamed in ERPNext (live, 16 Dec 2026: 6101890 became 001049; its scale label said "No price") ----
+
+    private Dictionary<string, object?> kaka = [];
+    private Dictionary<string, object?> kakaPrice = [];
+    private string kakaBarcode = "2001049";
+
+    /// <summary>The fruit as it was on the till before the rename: code 6101890, scale barcode 2001049, 6.99 a Kg.</summary>
+    private async Task KakaOnTheTill(DateTimeOffset now)
+    {
+        kaka = new() { ["name"] = "6101890", ["modified"] = T1, ["item_name"] = "KAKA-FRUTS", ["item_group"] = "Food", ["brand"] = null,
+            ["stock_uom"] = "Kg", ["disabled"] = 0, ["is_sales_item"] = 1 };
+        kakaPrice = new() { ["name"] = "P-KAKA", ["modified"] = T1, ["item_code"] = "6101890", ["uom"] = "Kg", ["price_list_rate"] = "6.99",
+            ["valid_from"] = null, ["valid_upto"] = null, ["price_list"] = "Retail", ["customer"] = null, ["batch_no"] = null };
+        erp.AddRow("Item", kaka);
+        erp.AddRow("Item Price", kakaPrice);
+        erp.Override = q => q.Doctype != "Item" ? null
+            : q.Fields.Any(f => f.Contains("tabItem Barcode"))
+                ? [new Dictionary<string, object?> { ["name"] = kaka["name"], ["barcode"] = kakaBarcode, ["barcode_uom"] = "Kg" }]
+            : q.Fields.Any(f => f.Contains("tabUOM") || f.Contains("tabItem Tax")) ? [] : null;
+        await Sync(now);
+        Assert.Equal(M("6.99"), KakaLabel());
+    }
+
+    /// <summary>The catalog feeds in the till's own order.</summary>
+    private async Task Sync(DateTimeOffset now)
+    {
+        var report = await new CatalogPuller([new ItemFeed(ctx), new ItemPriceFeed(ctx), new DeletionFeed(ctx), new ReconcileFeed(ctx, () => now)], () => { }).RunAsync();
+        Assert.True(report.Ok, string.Join("; ", report.Feeds.Select(f => f.Error)));
+    }
+
+    /// <summary>The price a scale label 2001049 + weight rings at; null when the till cannot sell it.</summary>
+    private decimal? KakaLabel()
+    {
+        var cart = new TillPOS.Core.Sales.Cart(new TillPOS.Core.Sales.SaleContext(Catalog(), new TillPOS.Core.Money.MoneySettings(), "Retail", "Stores - S", null,
+            new SalesTaxTemplate("UAE VAT 5%", [], null), () => new DateOnly(2026, 12, 16)));
+        return cart.AddBarcode(TillPOS.Tests.Core.ScaleLabelTests.Ean("200104900740")).Line?.Rate;
+    }
+
+    [Fact]
+    public async Task A_renamed_item_that_was_edited_sells_at_the_next_sync()
+    {
+        var now = new DateTimeOffset(2026, 12, 16, 11, 0, 0, TimeSpan.Zero);
+        await KakaOnTheTill(now);
+
+        kaka["name"] = "001049"; kaka["modified"] = "2026-12-16 15:41:40.517820"; kakaBarcode = "001049";
+        kakaPrice["item_code"] = "001049"; kakaPrice["price_list_rate"] = "7.99"; kakaPrice["modified"] = "2026-12-16 17:30:21.380210";
+        await Sync(now.AddMinutes(2));
+
+        Assert.Equal(["001049"], store.AllItemCodes());
+        Assert.Equal(M("7.99"), KakaLabel());
+    }
+
+    [Fact]
+    public async Task A_renamed_item_gets_its_price_even_when_the_price_was_not_edited()
+    {
+        var now = new DateTimeOffset(2026, 12, 16, 11, 0, 0, TimeSpan.Zero);
+        await KakaOnTheTill(now);
+
+        kaka["name"] = "001049"; kaka["modified"] = "2026-12-16 15:41:40.517820"; kakaPrice["item_code"] = "001049";
+        await Sync(now.AddMinutes(2));
+
+        Assert.Equal(M("6.99"), KakaLabel());
+    }
+
+    [Fact]
+    public async Task A_rename_that_does_not_touch_modified_is_found_by_the_hourly_check()
+    {
+        var now = new DateTimeOffset(2026, 12, 16, 11, 0, 0, TimeSpan.Zero);
+        erp.AddRow("Item", new() { ["name"] = "LATER", ["modified"] = "2026-12-01 10:00:00.000000", ["item_name"] = "Later", ["item_group"] = "Food",
+            ["brand"] = null, ["stock_uom"] = "Nos", ["disabled"] = 0, ["is_sales_item"] = 1 });      // the till's mark is past the fruit
+        await KakaOnTheTill(now);
+
+        kaka["name"] = "001049"; kakaPrice["item_code"] = "001049";                                   // ERPNext's rename leaves "modified" alone
+        await Sync(now.AddMinutes(61));
+
+        Assert.Equal(["001049", "LATER"], store.AllItemCodes().Order());
+        Assert.Equal(M("6.99"), KakaLabel());
     }
 }

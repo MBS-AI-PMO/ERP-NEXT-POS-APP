@@ -328,7 +328,7 @@ Never edit a real till's database by hand. Fix data through **Upload problems** 
 6. Item (with barcodes, units and taxes)
 7. Item Price
 8. Deleted Document
-9. Reconcile (daily clean-up of items the server no longer has)
+9. Reconcile (hourly, and in the sync that brings a code new to the till: downloads items the till lacks, removes items and prices the server no longer has; this is what picks up a renamed item, 1.7.4)
 10. POS Cashier
 11. other tills' recent bills
 

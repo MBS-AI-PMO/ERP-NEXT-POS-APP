@@ -24,7 +24,7 @@ public sealed class ItemPriceFeed(SyncContext ctx) : ISyncFeed, ICountedFeed
             generation++;
             ctx.Store.SetValue("item_price_generation", generation.ToString(CultureInfo.InvariantCulture));
             ctx.Store.SetValue("item_price_list", settings.PriceList);
-            ctx.Store.SetValue("reconciled_at", DateTimeOffset.MinValue.ToString("O", CultureInfo.InvariantCulture));
+            ReconcileFeed.RunAtNextSync(ctx.Store);
         }
 
         return ctx.Pager.PullAsync(Key(settings.PriceList, generation), "Item Price", Fields, [], page =>

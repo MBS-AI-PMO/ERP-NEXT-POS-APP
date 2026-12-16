@@ -1,14 +1,19 @@
 using System.Globalization;
+using TillPOS.Data;
 using TillPOS.Erp;
 using TillPOS.Erp.Mapping;
 
 namespace TillPOS.Sync.Feeds;
 
-/// <summary>Once a day, compares local item codes and Retail price names with the server and removes
-/// anything the server no longer has (catches renames, which leave no Deleted Document).</summary>
+/// <summary>Once an hour, and in the sync that brings a code new to the till, compares local item codes and Retail price names
+/// with the server: downloads items the till lacks and removes anything the server no longer has (catches renames, which leave
+/// no Deleted Document and do not change `modified`).</summary>
 public sealed class ReconcileFeed(SyncContext ctx, Func<DateTimeOffset> now) : ISyncFeed
 {
-    private const string Key = "reconciled_at";
+    internal const string Key = "reconciled_at";
+
+    internal static void RunAtNextSync(CatalogStore store) =>
+        store.SetValue(Key, DateTimeOffset.MinValue.ToString("O", CultureInfo.InvariantCulture));
 
     public string Name => "Reconcile";
 
@@ -16,7 +21,7 @@ public sealed class ReconcileFeed(SyncContext ctx, Func<DateTimeOffset> now) : I
     {
         if (ctx.Store.GetValue(Key) is { } last
             && now() - DateTimeOffset.Parse(last, CultureInfo.InvariantCulture) is var elapsed
-            && elapsed >= TimeSpan.Zero && elapsed < TimeSpan.FromHours(24))
+            && elapsed >= TimeSpan.Zero && elapsed < TimeSpan.FromHours(1))
             return 0;
 
         var settings = ctx.Store.LoadPosSettings()
@@ -26,6 +31,9 @@ public sealed class ReconcileFeed(SyncContext ctx, Func<DateTimeOffset> now) : I
         var localItems = ctx.Store.AllItemCodes();
         if (remoteItems.Count == 0 && localItems.Count > 0)
             throw new InvalidOperationException("Server returned no items; refusing to delete the whole local catalog.");
+
+        // The new code first, then the old one goes: a renamed item can be sold all the way through.
+        await new ItemFeed(ctx).DownloadAsync(remoteItems.Except(localItems), ct);
 
         var removed = 0;
         foreach (var code in localItems.Where(c => !remoteItems.Contains(c)))

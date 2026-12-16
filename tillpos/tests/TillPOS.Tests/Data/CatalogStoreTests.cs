@@ -102,6 +102,19 @@ public sealed class CatalogStoreTests : IDisposable
     }
 
     [Fact]
+    public void Search_finds_an_item_by_its_code_or_barcode()
+    {
+        store.UpsertItems([Snap("001049", "KAKA-FRUTS", "001049"), Snap("0010491", "Another", "77"), Snap("X1", "Offer 001049 pack", "5"),
+            new ItemSnapshot(new Item("001049D", "Off", "Food", null, "Nos", true, true), [], [], [])]);
+        var catalog = new SqliteCatalog(temp.Db);
+
+        Assert.Equal(["001049", "X1", "0010491"], catalog.Search("001049").Select(i => i.ItemCode));   // exact, then names, then codes that start so
+        Assert.Equal("0010491", Assert.Single(catalog.Search("77")).ItemCode);
+        Assert.Equal("001049", Assert.Single(catalog.Search("001049", limit: 1)).ItemCode);
+        Assert.Empty(catalog.Search("%"));
+    }
+
+    [Fact]
     public void Search_skips_disabled_and_non_sales_items_before_applying_the_limit()
     {
         store.UpsertItems([
